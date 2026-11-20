@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tīng Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: desktop app shell with three columns (nav, study surface, tutor), sound-first: pinyin and tone contours lead, characters stay secondary. */
+:root {
+  --bg: #f1f4f3;
+  --surface: #ffffff;
+  --ink: #16201d;
+  --muted: #5a6b66;
+  --line: #d9e1de;
+  --accent: #0b7a68;
+  --accent-soft: #e0f1ed;
+  --ok: #2f7d32; --warn: #b26a00; --bad: #b3261e;
+  --t1: #c62828; --t2: #2e7d32; --t3: #1565c0; --t4: #7b1fa2; --t5: #7a8580;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --font-zh: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1412; --surface: #151d1b; --ink: #e5eeeb; --muted: #97a8a3; --line: #263230;
+    --accent: #3cc0a5; --accent-soft: #163a33;
+    --ok: #7bc47f; --warn: #e3a64a; --bad: #ef7f77;
+    --t1: #ff7a7a; --t2: #7ccf80; --t3: #79b4ff; --t4: #d18cf0; --t5: #8d9a96;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1412; --surface: #151d1b; --ink: #e5eeeb; --muted: #97a8a3; --line: #263230;
+  --accent: #3cc0a5; --accent-soft: #163a33;
+  --ok: #7bc47f; --warn: #e3a64a; --bad: #ef7f77;
+  --t1: #ff7a7a; --t2: #7ccf80; --t3: #79b4ff; --t4: #d18cf0; --t5: #8d9a96;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-body); }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.zh { font-family: var(--font-zh); }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 700; text-wrap: balance; margin: 0; }
+
+.shell { display: grid; grid-template-columns: 232px minmax(0, 1fr) 340px; height: 100%; }
+@media (max-width: 1100px) { .shell { grid-template-columns: 200px minmax(0,1fr); } .tutor { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); min-height: 420px; } .shell { height: auto; min-height: 100%; } }
+@media (max-width: 720px) { .shell { grid-template-columns: 1fr; } .nav { border-right: 0; border-bottom: 1px solid var(--line); } }
+
+/* Nav */
+.nav { border-right: 1px solid var(--line); padding: 20px 14px; display: flex; flex-direction: column; gap: 22px; background: var(--surface); }
+.brand { display: flex; align-items: baseline; gap: 8px; padding: 0 8px; }
+.brand .mark { font-family: var(--font-zh); font-size: 26px; color: var(--accent); }
+.brand .name { font-family: var(--font-display); font-size: 20px; font-weight: 700; }
+.nav-list { display: flex; flex-direction: column; gap: 2px; }
+.nav-btn { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; background: none; border: 0; border-radius: 8px; padding: 8px 10px; color: var(--ink); }
+.nav-btn:hover { background: var(--bg); }
+.nav-btn[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.count { font-size: 12px; font-variant-numeric: tabular-nums; background: var(--bg); border: 1px solid var(--line); border-radius: 99px; padding: 0 8px; color: var(--muted); }
+.nav-btn[aria-current="page"] .count { border-color: transparent; background: var(--surface); color: var(--accent); }
+.label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 0 10px; margin-bottom: 6px; }
+.deck { display: flex; justify-content: space-between; padding: 5px 10px; font-size: 14px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 4px; }
+.stat { border: 1px solid var(--line); border-radius: 8px; padding: 6px 4px; text-align: center; }
+.stat b { display: block; font-family: var(--font-display); font-size: 20px; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 11px; color: var(--muted); }
+.nav-foot { margin-top: auto; font-size: 12px; color: var(--muted); padding: 0 8px; }
+
+/* Main */
+.main { overflow: auto; padding: 24px clamp(16px, 3vw, 40px) 40px; }
+.view-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px; margin-bottom: 18px; }
+.view-head p { margin: 4px 0 0; color: var(--muted); max-width: 62ch; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 7px 14px; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+:root[data-theme="dark"] .btn.primary { color: #06201b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn.primary { color: #06201b; } }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.kbd { font: 500 11px var(--font-mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--muted); background: var(--bg); }
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; border-radius: 99px; padding: 1px 9px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.chip.ok { color: var(--ok); border-color: currentColor; }
+.chip.warn { color: var(--warn); border-color: currentColor; }
+.chip.bad { color: var(--bad); border-color: currentColor; }
+.chip.accent { color: var(--accent); border-color: currentColor; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; padding: 2px; background: var(--surface); }
+.seg button { border: 0; background: none; border-radius: 7px; padding: 5px 12px; font-size: 14px; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.play { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); display: inline-grid; place-items: center; flex: none; }
+.play:hover { border-color: var(--accent); color: var(--accent); }
+.play svg { width: 14px; height: 14px; }
+
+/* Pinyin with tones */
+.py { display: inline-flex; gap: .35em; flex-wrap: wrap; }
+.syl { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.syl svg { width: 1.1em; height: .7em; margin-top: 3px; }
+.tone1 { color: var(--t1); } .tone2 { color: var(--t2); } .tone3 { color: var(--t3); } .tone4 { color: var(--t4); } .tone5 { color: var(--t5); }
+
+/* Review */
+.progress { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; width: 220px; }
+.progress i { display: block; height: 100%; background: var(--accent); }
+.card { padding: 28px clamp(16px, 4vw, 48px) 24px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; min-height: 430px; }
+.card-meta { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.big-play { width: 116px; height: 116px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; display: grid; place-items: center; position: relative; }
+.big-play svg { width: 40px; height: 40px; }
+.big-play.speaking::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; border: 3px solid var(--accent); opacity: .5; animation: ring 1s ease-out infinite; }
+@keyframes ring { from { transform: scale(.92); opacity: .7; } to { transform: scale(1.15); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .big-play.speaking::after { animation: none; } }
+.prompt { color: var(--muted); max-width: 46ch; margin: 0; }
+.answer-py { font-size: 40px; font-weight: 500; }
+.answer-en { font-family: var(--font-display); font-size: 26px; }
+.answer-zh { font-size: 18px; color: var(--muted); }
+.example { display: flex; gap: 12px; align-items: center; text-align: left; border-top: 1px solid var(--line); padding-top: 16px; width: min(100%, 520px); }
+.example .l1 { font-size: 16px; } .example .l2 { color: var(--muted); font-size: 14px; } .example .l0 { font-size: 14px; color: var(--muted); }
+.recall-en { font-family: var(--font-display); font-size: 44px; }
+.grades { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: min(100%, 560px); }
+.grade { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 8px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.grade b { font-weight: 600; } .grade small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.grade[data-g="1"] b { color: var(--bad); } .grade[data-g="2"] b { color: var(--warn); } .grade[data-g="3"] b { color: var(--ok); } .grade[data-g="4"] b { color: var(--accent); }
+.grade:hover { border-color: var(--accent); }
+.keys { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; font-size: 13px; color: var(--muted); }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* Add words */
+.form { padding: 18px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 10px; align-items: end; }
+@media (max-width: 860px) { .form { grid-template-columns: 1fr 1fr; } }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.field input, .field select, .search { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 8px 10px; color: var(--ink); }
+.suggest { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 18px 16px; }
+.suggest button { border: 1px dashed var(--line); background: none; border-radius: 99px; padding: 3px 12px; font-size: 13px; color: var(--muted); }
+.suggest button:hover { border-color: var(--accent); color: var(--accent); }
+.steps { list-style: none; margin: 16px 0 0; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.steps li { display: flex; gap: 10px; align-items: center; color: var(--muted); }
+.steps li.done { color: var(--ink); }
+.steps li .dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); flex: none; display: grid; place-items: center; font-size: 11px; }
+.steps li.active .dot { border-color: var(--accent); border-top-color: transparent; animation: spin .8s linear infinite; }
+.steps li.done .dot { background: var(--accent); border-color: var(--accent); color: #fff; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .steps li.active .dot { animation: none; } }
+.steps code, .hood code { font: 12.5px var(--font-mono); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.results { margin-top: 16px; display: flex; flex-direction: column; }
+.result { display: grid; grid-template-columns: auto auto minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line); }
+.result:first-child { border-top: 0; }
+.result.dropped { opacity: .6; }
+.result.dropped .r-py, .result.dropped .r-en { text-decoration: line-through; }
+.r-py { font-size: 20px; } .r-zh { color: var(--muted); font-size: 14px; }
+.r-note { font-size: 12px; color: var(--muted); grid-column: 3 / -1; margin-top: -8px; }
+@media (max-width: 860px) { .result { grid-template-columns: auto auto 1fr; } .result .r-en, .result .r-badge { grid-column: 3; } .r-note { grid-column: 3; } }
+.results-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 18px; border-top: 1px solid var(--line); }
+details.json { margin-top: 14px; }
+details.json summary { cursor: pointer; color: var(--muted); font-size: 14px; padding: 4px 0; }
+details.json pre { overflow-x: auto; font: 12.5px/1.5 var(--font-mono); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin: 8px 0 0; }
+
+/* Word bank */
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tr:last-child td { border-bottom: 0; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill { font-size: 12px; border-radius: 99px; padding: 1px 9px; white-space: nowrap; }
+.pill.new { background: var(--accent-soft); color: var(--accent); }
+.pill.learning { color: var(--warn); border: 1px solid currentColor; }
+.pill.review { color: var(--ok); border: 1px solid currentColor; }
+.search { width: min(100%, 280px); }
+
+/* Listening */
+.episode-head { padding: 18px; display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); }
+.toggles { display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; }
+.toggles label { display: flex; gap: 6px; align-items: center; }
+.lines { padding: 6px 0; }
+.line { display: grid; grid-template-columns: 64px auto minmax(0, 1fr); gap: 12px; padding: 12px 18px; align-items: start; border-left: 3px solid transparent; }
+.line.playing { background: var(--accent-soft); border-left-color: var(--accent); }
+.who { font-size: 12px; color: var(--muted); padding-top: 6px; }
+.line .t-py { font-size: 18px; } .line .t-zh { font-size: 15px; color: var(--muted); } .line .t-en { font-size: 14px; color: var(--muted); }
+.uses { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.quiz { padding: 18px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 16px; }
+.q p { margin: 0 0 8px; font-weight: 500; }
+.opts { display: flex; gap: 8px; flex-wrap: wrap; }
+.opt { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 5px 12px; }
+.opt.right { border-color: var(--ok); color: var(--ok); font-weight: 600; }
+.opt.wrong { border-color: var(--bad); color: var(--bad); }
+
+/* Under the hood */
+.hood td { vertical-align: top; }
+.hood td:first-child { font-weight: 600; white-space: nowrap; }
+.flow { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.flow span { font-size: 12.5px; border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; background: var(--bg); }
+.flow i { color: var(--muted); font-style: normal; }
+.note { margin-top: 14px; color: var(--muted); font-size: 14px; max-width: 70ch; }
+
+/* Tutor */
+.tutor { border-left: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; min-height: 0; }
+.tutor-head { padding: 18px 18px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.ctx { display: flex; flex-wrap: wrap; gap: 6px; }
+.msgs { flex: 1; overflow: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.msg { max-width: 92%; padding: 10px 12px; border-radius: 12px; font-size: 14px; }
+.msg.bot { background: var(--bg); border: 1px solid var(--line); border-top-left-radius: 4px; }
+.msg.me { align-self: end; background: var(--accent); color: #fff; border-top-right-radius: 4px; }
+:root[data-theme="dark"] .msg.me { color: #06201b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .msg.me { color: #06201b; } }
+.msg p { margin: 0 0 6px; } .msg p:last-child { margin: 0; }
+.say { display: flex; gap: 8px; align-items: center; margin: 6px 0; padding: 6px 8px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); }
+.say .play { width: 26px; height: 26px; }
+.say .s-py { font-size: 15px; } .say .s-en { font-size: 12.5px; color: var(--muted); }
+.typing { color: var(--muted); font-size: 13px; }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 18px 10px; }
+.quick button { border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 3px 10px; font-size: 13px; }
+.quick button:hover { border-color: var(--accent); color: var(--accent); }
+.ask { display: flex; gap: 8px; padding: 12px 18px 18px; border-top: 1px solid var(--line); }
+.ask input { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 10px; font-size: 14px; max-width: min(92vw, 520px); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 10; }
+.toast.show { opacity: 1; }
+.empty { padding: 48px 18px; text-align: center; color: var(--muted); display: flex; flex-direction: column; gap: 12px; align-items: center; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="nav" aria-label="Main">
+    <div class="brand"><span class="mark" lang="zh">听</span><span class="name">Tīng</span></div>
+    <div class="nav-list" id="navList"></div>
+    <div>
+      <div class="label">Decks</div>
+      <div id="decks"></div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="nav-foot">Prototype with sample data. Audio uses your browser's Mandarin voice; the real app uses OpenAI TTS.</div>
+  </nav>
+
+  <main class="main" id="main" tabindex="-1"></main>
+
+  <aside class="tutor" aria-label="AI tutor">
+    <div class="tutor-head">
+      <h2 style="font-size:18px">Tutor</h2>
+      <div class="ctx" id="ctx"></div>
+    </div>
+    <div class="msgs" id="msgs" aria-live="polite"></div>
+    <div class="quick" id="quick"></div>
+    <form class="ask" id="askForm">
+      <label for="askInput" class="sr" style="position:absolute;left:-9999px">Ask the tutor</label>
+      <input id="askInput" placeholder="Ask about this word…" autocomplete="off">
+      <button class="btn primary" type="submit">Ask</button>
+    </form>
+  </aside>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/* ---------- Sample data ---------- */
+const S = (hz, py, en) => ({ hz, py, en });
+let WORDS = [
+  { id: 1, hz: "奶茶", py: ["nǎi","chá"], en: "milk tea", deck: "Ordering bubble tea", state: "review", due: "Today", src: "AI · verified",
+    ex: S("我要一杯奶茶。","Wǒ yào yì bēi nǎichá.","I'd like a cup of milk tea."), ex2: S("珍珠奶茶很好喝。","Zhēnzhū nǎichá hěn hǎohē.","Bubble tea tastes great.") },
+  { id: 2, hz: "珍珠", py: ["zhēn","zhū"], en: "pearl; tapioca pearls", deck: "Ordering bubble tea", state: "review", due: "In 3 days", src: "AI · verified",
+    ex: S("珍珠奶茶很好喝。","Zhēnzhū nǎichá hěn hǎohē.","Bubble tea tastes great."), ex2: S("我要多一点珍珠。","Wǒ yào duō yìdiǎn zhēnzhū.","I'd like extra pearls.") },
+  { id: 3, hz: "大杯", py: ["dà","bēi"], en: "large (cup size)", deck: "Ordering bubble tea", state: "review", due: "Today", src: "AI · verified",
+    ex: S("我要大杯的。","Wǒ yào dà bēi de.","I'll have a large."), ex2: S("大杯还是小杯？","Dà bēi háishi xiǎo bēi?","Large or small?") },
+  { id: 4, hz: "冰", py: ["bīng"], en: "ice; iced, cold", deck: "Ordering bubble tea", state: "new", due: "Today", src: "HSK 3",
+    ex: S("不要冰。","Bú yào bīng.","No ice."), ex2: S("冰的还是热的？","Bīng de háishi rè de?","Iced or hot?") },
+  { id: 5, hz: "喝", py: ["hē"], en: "to drink", deck: "Ordering bubble tea", state: "review", due: "Today", src: "HSK 1",
+    ex: S("你想喝什么？","Nǐ xiǎng hē shénme?","What would you like to drink?"), ex2: S("我每天喝水。","Wǒ měitiān hē shuǐ.","I drink water every day.") },
+  { id: 6, hz: "想", py: ["xiǎng"], en: "would like to; to miss; to think", deck: "Ordering bubble tea", state: "review", due: "Today", src: "HSK 1",
+    ex: S("我想喝奶茶。","Wǒ xiǎng hē nǎichá.","I'd like some milk tea."), ex2: S("我想你。","Wǒ xiǎng nǐ.","I miss you.") },
+  { id: 7, hz: "要", py: ["yào"], en: "to want; will", deck: "Ordering bubble tea", state: "review", due: "Tomorrow", src: "HSK 2",
+    ex: S("我要一杯奶茶。","Wǒ yào yì bēi nǎichá.","I'd like a cup of milk tea."), ex2: S("你要什么？","Nǐ yào shénme?","What do you want?") },
+  { id: 8, hz: "多少钱", py: ["duō","shao","qián"], en: "how much (money)?", deck: "Ordering bubble tea", state: "new", due: "Today", src: "HSK 1",
+    ex: S("一共多少钱？","Yígòng duōshao qián?","How much altogether?"), ex2: S("这个多少钱？","Zhège duōshao qián?","How much is this?") },
+  { id: 9, hz: "冰箱", py: ["bīng","xiāng"], en: "fridge", deck: "My kitchen", state: "new", due: "Today", src: "AI · verified",
+    ex: S("冰箱里有牛奶。","Bīngxiāng lǐ yǒu niúnǎi.","There's milk in the fridge."), ex2: S("把奶茶放进冰箱。","Bǎ nǎichá fàng jìn bīngxiāng.","Put the milk tea in the fridge.") },
+  { id: 10, hz: "筷子", py: ["kuài","zi"], en: "chopsticks", deck: "My kitchen", state: "review", due: "Today", src: "AI · verified",
+    ex: S("我用筷子吃饭。","Wǒ yòng kuàizi chī fàn.","I eat with chopsticks."), ex2: S("请给我一双筷子。","Qǐng gěi wǒ yì shuāng kuàizi.","A pair of chopsticks, please.") },
+  { id: 11, hz: "碗", py: ["wǎn"], en: "bowl", deck: "My kitchen", state: "review", due: "In 6 days", src: "AI · verified",
+    ex: S("我要一碗米饭。","Wǒ yào yì wǎn mǐfàn.","I'd like a bowl of rice."), ex2: S("碗在厨房里。","Wǎn zài chúfáng lǐ.","The bowls are in the kitchen.") },
+  { id: 12, hz: "厨房", py: ["chú","fáng"], en: "kitchen", deck: "My kitchen", state: "learning", due: "In 10 min", src: "AI · verified",
+    ex: S("妈妈在厨房。","Māma zài chúfáng.","Mom is in the kitchen."), ex2: S("厨房很小。","Chúfáng hěn xiǎo.","The kitchen is small.") },
+];
+const KNOWN_EXTRA = 30; // pretend the learner knows 30 more words outside these decks
+
+const GENERATED = {
+  tea: { deck: "Ordering bubble tea", items: [
+    { hz: "吸管", llmPy: "xī guān", py: ["xī","guǎn"], en: "drinking straw", status: "corrected", note: "LLM wrote xī guān. CC-CEDICT has xī guǎn, so the dictionary reading is kept.",
+      ex: S("请给我一根吸管。","Qǐng gěi wǒ yì gēn xīguǎn.","Please give me a straw."), ex2: S("不用吸管，谢谢。","Bú yòng xīguǎn, xièxie.","No straw, thanks.") },
+    { hz: "甜", llmPy: "tián", py: ["tián"], en: "sweet", status: "verified",
+      ex: S("这杯奶茶太甜了。","Zhè bēi nǎichá tài tián le.","This milk tea is too sweet."), ex2: S("少一点甜。","Shǎo yìdiǎn tián.","A little less sweet.") },
+    { hz: "少冰", llmPy: "shǎo bīng", py: ["shǎo","bīng"], en: "less ice", status: "verified", note: "Not a single dictionary entry. Both parts (少, 冰) were found, so it's kept as a phrase.",
+      ex: S("少冰，谢谢。","Shǎo bīng, xièxie.","Less ice, thanks."), ex2: S("大杯，少冰。","Dà bēi, shǎo bīng.","Large, less ice.") },
+    { hz: "打包", llmPy: "dǎ bāo", py: ["dǎ","bāo"], en: "to get it to go; to pack up", status: "verified",
+      ex: S("可以打包吗？","Kěyǐ dǎbāo ma?","Can I get it to go?"), ex2: S("我要打包。","Wǒ yào dǎbāo.","I'll take it to go.") },
+    { hz: "杯", llmPy: "bēi", py: ["bēi"], en: "cup (measure word for drinks)", status: "verified",
+      ex: S("我要两杯。","Wǒ yào liǎng bēi.","I'd like two cups."), ex2: S("一杯奶茶","Yì bēi nǎichá","one cup of milk tea") },
+    { hz: "珍奶杯", llmPy: "zhēn nǎi bēi", py: ["zhēn","nǎi","bēi"], en: "bubble tea cup", status: "dropped", note: "No match in CC-CEDICT and not a known phrase. Dropped so it never reaches your deck." },
+  ]},
+  kitchen: { deck: "My kitchen", items: [
+    { hz: "锅", llmPy: "guō", py: ["guō"], en: "pot; wok", status: "verified",
+      ex: S("锅里有汤。","Guō lǐ yǒu tāng.","There's soup in the pot."), ex2: S("这个锅很大。","Zhège guō hěn dà.","This pot is big.") },
+    { hz: "勺子", llmPy: "sháo zǐ", py: ["sháo","zi"], en: "spoon", status: "corrected", note: "LLM wrote sháo zǐ. CC-CEDICT marks 子 as neutral tone here (sháozi).",
+      ex: S("我要一个勺子。","Wǒ yào yí ge sháozi.","I need a spoon."), ex2: S("勺子在碗里。","Sháozi zài wǎn lǐ.","The spoon is in the bowl.") },
+    { hz: "盘子", llmPy: "pán zi", py: ["pán","zi"], en: "plate", status: "verified",
+      ex: S("盘子在桌子上。","Pánzi zài zhuōzi shang.","The plate is on the table."), ex2: S("请给我一个盘子。","Qǐng gěi wǒ yí ge pánzi.","Please give me a plate.") },
+    { hz: "微波炉", llmPy: "wēi bō lú", py: ["wēi","bō","lú"], en: "microwave oven", status: "verified",
+      ex: S("用微波炉热一下。","Yòng wēibōlú rè yíxià.","Heat it up in the microwave."), ex2: S("微波炉坏了。","Wēibōlú huài le.","The microwave is broken.") },
+    { hz: "刀", llmPy: "dāo", py: ["dāo"], en: "knife", status: "verified",
+      ex: S("这把刀很快。","Zhè bǎ dāo hěn kuài.","This knife is very sharp."), ex2: S("小心刀！","Xiǎoxīn dāo!","Careful with the knife!") },
+    { hz: "炉锅子", llmPy: "lú guō zi", py: ["lú","guō","zi"], en: "stove pot", status: "dropped", note: "No match in CC-CEDICT. Dropped." },
+  ]},
+};
+
+const EPISODE = {
+  title: "At the bubble tea shop",
+  lines: [
+    { who: "Clerk", hz: "你好！你想喝什么？", py: "Nǐ hǎo! Nǐ xiǎng hē shénme?", en: "Hi! What would you like to drink?", uses: ["想","喝"] },
+    { who: "You", hz: "我要一杯珍珠奶茶。", py: "Wǒ yào yì bēi zhēnzhū nǎichá.", en: "I'd like a pearl milk tea.", uses: ["要","珍珠","奶茶"] },
+    { who: "Clerk", hz: "大杯还是小杯？", py: "Dà bēi háishi xiǎo bēi?", en: "Large or small?", uses: ["大杯"] },
+    { who: "You", hz: "大杯，少冰，谢谢。", py: "Dà bēi, shǎo bīng, xièxie.", en: "Large, less ice, thanks.", uses: ["大杯","少冰"] },
+    { who: "Clerk", hz: "要打包吗？", py: "Yào dǎbāo ma?", en: "Is it to go?", uses: ["打包"] },
+    { who: "You", hz: "要。一共多少钱？", py: "Yào. Yígòng duōshao qián?", en: "Yes. How much altogether?", uses: ["多少钱"] },
+    { who: "Clerk", hz: "二十五块。", py: "Èrshíwǔ kuài.", en: "Twenty-five yuan.", uses: [] },
+  ],
+  quiz: [
+    { q: "What size did you order?", opts: ["Small","Large","Medium"], a: 1 },
+    { q: "How did you want the ice?", opts: ["No ice","Normal ice","Less ice"], a: 2 },
+    { q: "How much did it cost?", opts: ["25 yuan","52 yuan","20 yuan"], a: 0 },
+  ],
+};
+
+/* ---------- State ---------- */
+const state = {
+  view: "review", mode: "listen", revealed: false,
+  queue: [1, 6, 4, 3, 10, 8, 5, 9], pos: 0, reviewedToday: 0,
+  gen: null, // {topic, deck, items, step, selected:Set, added}
+  bankQuery: "",
+  ep: { py: true, en: false, zh: false, answers: {}, playing: -1 },
+  chat: [], busy: false,
+};
+
+/* ---------- Helpers ---------- */
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const byId = (id) => WORDS.find((w) => w.id === id);
+const byHz = (hz) => WORDS.find((w) => w.hz === hz);
+const pyText = (w) => w.py.join("");
+const strip = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+function toneOf(syl) {
+  const t = { 1: "āēīōūǖĀĒĪŌŪ", 2: "áéíóúǘÁÉÍÓÚ", 3: "ǎěǐǒǔǚǍĚǏǑǓ", 4: "àèìòùǜÀÈÌÒÙ" };
+  for (const ch of syl) for (const n in t) if (t[n].includes(ch)) return +n;
+  return 5;
+}
+const CONTOURS = { 1: "M2 3 L22 3", 2: "M2 11 L22 2", 3: "M2 6 L9 12 L22 3", 4: "M2 2 L22 12" };
+function contour(t) {
+  const d = CONTOURS[t];
+  return `<svg viewBox="0 0 24 14" aria-hidden="true">${d ? `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>` : `<circle cx="12" cy="7" r="2.6" fill="currentColor"/>`}</svg>`;
+}
+function pinyinHTML(py, withContour = true) {
+  return `<span class="py">${py.map((s) => { const t = toneOf(s); return `<span class="syl tone${t}" title="Tone ${t === 5 ? "neutral" : t}">${esc(s)}${withContour ? contour(t) : ""}</span>`; }).join("")}</span>`;
+}
+const ICON_PLAY = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>`;
+const ICON_SOUND = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+const playBtn = (text, label, rate) => `<button class="play" data-say="${esc(text)}"${rate ? ` data-rate="${rate}"` : ""} aria-label="Play ${esc(label || "audio")}">${ICON_PLAY}</button>`;
+
+let toastTimer;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2600); }
+
+/* ---------- Audio (browser voice stands in for OpenAI TTS) ---------- */
+let zhVoice = null;
+function pickVoice() {
+  if (!("speechSynthesis" in window)) return;
+  const vs = speechSynthesis.getVoices();
+  zhVoice = vs.find((v) => /zh[-_]CN/i.test(v.lang)) || vs.find((v) => /^zh/i.test(v.lang)) || null;
+}
+if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function say(text, rate = 0.85, onend) {
+  if (!("speechSynthesis" in window)) { toast("This browser can't play speech. The real app streams OpenAI TTS audio."); onend && onend(); return; }
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "zh-CN"; u.rate = rate; if (zhVoice) u.voice = zhVoice;
+    const bp = document.querySelector(".big-play");
+    u.onstart = () => bp && bp.classList.add("speaking");
+    u.onend = u.onerror = () => { document.querySelectorAll(".speaking").forEach((e) => e.classList.remove("speaking")); onend && onend(); };
+    speechSynthesis.speak(u);
+    if (!zhVoice && !say.warned) { say.warned = true; toast("No Mandarin voice found in this browser, so playback may sound off. The real app uses OpenAI TTS."); }
+  } catch (e) { toast("Audio was blocked here. Try clicking play again."); onend && onend(); }
+}
+
+/* ---------- Nav ---------- */
+const VIEWS = [
+  { id: "review", label: "Review" },
+  { id: "add", label: "Add words" },
+  { id: "bank", label: "Word bank" },
+  { id: "listen", label: "Listening" },
+  { id: "hood", label: "Under the hood" },
+];
+function renderNav() {
+  const due = state.queue.length - state.pos;
+  $("#navList").innerHTML = VIEWS.map((v) => {
+    const c = v.id === "review" ? due : v.id === "bank" ? WORDS.length : v.id === "listen" ? "1" : "";
+    return `<button class="nav-btn" data-action="nav" data-view="${v.id}" ${state.view === v.id ? 'aria-current="page"' : ""}><span>${v.label}</span>${c !== "" ? `<span class="count">${c}</span>` : ""}</button>`;
+  }).join("");
+  const decks = {};
+  WORDS.forEach((w) => (decks[w.deck] = (decks[w.deck] || 0) + 1));
+  $("#decks").innerHTML = Object.entries(decks).map(([d, n]) => `<div class="deck"><span>${esc(d)}</span><span class="count">${n}</span></div>`).join("");
+  const known = WORDS.filter((w) => w.state === "review").length + KNOWN_EXTRA;
+  $("#stats").innerHTML = `<div class="stat"><b>${due}</b><span>Due</span></div><div class="stat"><b>${WORDS.filter((w) => w.state === "new").length}</b><span>New</span></div><div class="stat"><b>${known}</b><span>Known</span></div>`;
+}
+
+/* ---------- Review ---------- */
+const INTERVALS = { fresh: ["1 min", "6 min", "10 min", "4 days"], review: ["10 min", "2 days", "4 days", "9 days"] };
+const GRADE_NAMES = ["Again", "Hard", "Good", "Easy"];
+function currentWord() { return state.view === "review" && state.pos < state.queue.length ? byId(state.queue[state.pos]) : null; }
+
+function renderReview() {
+  const total = state.queue.length;
+  if (state.pos >= total) {
+    return `<div class="view-head"><div><h1>Review</h1><p>All due cards are done for now.</p></div></div>
+      <div class="panel empty"><h2>Session complete</h2><p>You reviewed ${state.reviewedToday} cards. FSRS has scheduled each one based on how you graded it.</p>
+      <div class="row"><button class="btn primary" data-action="restart">Review the sample deck again</button><button class="btn" data-action="nav" data-view="listen">Try today's listening episode</button></div></div>`;
+  }
+  const w = byId(state.queue[state.pos]);
+  const ints = w.state === "review" ? INTERVALS.review : INTERVALS.fresh;
+  const pct = Math.round((state.pos / total) * 100);
+  const head = `<div class="view-head"><div><h1>Review</h1><p>Card ${state.pos + 1} of ${total}. Listen first, then check yourself.</p>
+      <div class="progress" style="margin-top:8px" aria-hidden="true"><i style="width:${pct}%"></i></div></div>
+    <div class="seg" role="group" aria-label="Card direction">
+      <button data-action="mode" data-mode="listen" aria-pressed="${state.mode === "listen"}">Hear → meaning</button>
+      <button data-action="mode" data-mode="recall" aria-pressed="${state.mode === "recall"}">English → say it</button>
+    </div></div>`;
+  const meta = `<div class="card-meta"><span class="pill ${w.state}">${w.state === "new" ? "New" : w.state === "learning" ? "Learning" : "Review"}</span><span class="chip">${esc(w.deck)}</span><span class="chip ${w.src.startsWith("AI") ? "ok" : ""}">${esc(w.src)}</span></div>`;
+  let body;
+  if (!state.revealed) {
+    body = state.mode === "listen"
+      ? `<button class="big-play" data-action="play" aria-label="Play the word">${ICON_SOUND}</button>
+         <p class="prompt">What does it mean? Say your answer in your head, then reveal.</p>
+         <div class="row"><button class="btn" data-action="slow">Play slowly</button><button class="btn primary" data-action="reveal">Reveal answer</button></div>`
+      : `<div class="recall-en">${esc(w.en)}</div>
+         <p class="prompt">How do you say this in Mandarin? Try it out loud, then reveal to hear it.</p>
+         <button class="btn primary" data-action="reveal">Reveal and play</button>`;
+  } else {
+    body = `<div class="row" style="justify-content:center;gap:16px">
+        <button class="big-play" style="width:72px;height:72px" data-action="play" aria-label="Play again">${ICON_SOUND}</button>
+        <div style="text-align:left"><div class="answer-py">${pinyinHTML(w.py)}</div></div></div>
+      <div class="answer-en">${esc(w.en)}</div>
+      <div class="answer-zh zh" lang="zh">${esc(w.hz)} <span class="chip" style="vertical-align:middle">characters</span></div>
+      <div class="example">${playBtn(w.ex.hz, "example sentence")}<div><div class="l1">${esc(w.ex.py)}</div><div class="l2">${esc(w.ex.en)}</div><div class="l0 zh" lang="zh">${esc(w.ex.hz)}</div></div></div>
+      <div class="grades">${GRADE_NAMES.map((g, i) => `<button class="grade" data-action="grade" data-g="${i + 1}"><b>${g}</b><small>${ints[i]}</small><span class="kbd">${i + 1}</span></button>`).join("")}</div>`;
+  }
+  const keys = `<div class="keys"><span><span class="kbd">Space</span> play</span><span><span class="kbd">S</span> slow</span><span><span class="kbd">Enter</span> reveal</span><span><span class="kbd">1</span>–<span class="kbd">4</span> grade</span></div>`;
+  return head + `<div class="panel card">${meta}${body}${keys}</div>`;
+}
+function playCurrent(rate) { const w = currentWord(); if (w) say(w.hz, rate || 0.85); }
+function reveal() { if (state.revealed) return; state.revealed = true; render(); if (state.mode === "recall") playCurrent(); }
+function grade(g) {
+  const w = currentWord(); if (!w || !state.revealed) return;
+  const ints = w.state === "review" ? INTERVALS.review : INTERVALS.fresh;
+  const next = ints[g - 1];
+  if (g === 1) { w.state = "learning"; w.due = "In " + next; state.queue.push(w.id); }
+  else { w.state = g === 2 && w.state !== "review" ? "learning" : "review"; w.due = "In " + next; }
+  state.reviewedToday++; state.pos++; state.revealed = false;
+  toast(`${GRADE_NAMES[g - 1]}: ${pyText(w)} comes back in ${next}.`);
+  render(); renderTutorContext();
+  if (state.mode === "listen" && currentWord()) setTimeout(() => playCurrent(), 250);
+}
+
+/* ---------- Add words ---------- */
+function renderAdd() {
+  const g = state.gen;
+  let out = `<div class="view-head"><div><h1>Add words</h1><p>Describe a situation or paste English words. The LLM suggests Mandarin vocabulary, every suggestion is checked against CC-CEDICT, and audio is generated once and cached.</p></div></div>
+  <form class="panel" id="genForm">
+    <div class="form">
+      <div class="field"><label for="topic">Topic or English words</label><input id="topic" value="${esc(g ? g.topic : "Ordering bubble tea")}" placeholder="e.g. things in my kitchen"></div>
+      <div class="field"><label for="level">Level</label><select id="level"><option>Beginner (HSK 1–2)</option><option>Elementary (HSK 3)</option><option>Intermediate (HSK 4)</option></select></div>
+      <div class="field"><label for="count">Words</label><select id="count"><option>6</option><option>10</option><option>15</option></select></div>
+      <button class="btn primary" type="submit" ${g && g.step < 4 ? "disabled" : ""}>Generate</button>
+    </div>
+    <div class="suggest"><span style="font-size:13px;color:var(--muted)">Try:</span>
+      <button type="button" data-action="topic" data-t="Ordering bubble tea">Ordering bubble tea</button>
+      <button type="button" data-action="topic" data-t="Things in my kitchen">Things in my kitchen</button>
+      <button type="button" data-action="topic" data-t="straw, sweet, less ice, to go">straw, sweet, less ice, to go</button>
+    </div>
+  </form>`;
+  if (!g) return out + `<p class="note">Pick a suggestion or type your own topic, then press Generate. The prototype returns sample results; the real app calls the model.</p>`;
+  const steps = [
+    `Ask <code>gpt-6-luna</code> for words as JSON matching a schema`,
+    `Look up each word in CC-CEDICT and normalize pinyin with <code>pinyin-pro</code>`,
+    `Generate audio with <code>gpt-4o-mini-tts</code>, or reuse cached or native recordings`,
+    `Ready to review`,
+  ];
+  out += `<ol class="steps panel">${steps.map((s, i) => `<li class="${i < g.step ? "done" : i === g.step ? "active" : ""}"><span class="dot">${i < g.step ? "✓" : ""}</span><span>${s}</span></li>`).join("")}</ol>`;
+  if (g.step < 4) return out;
+  const kept = g.items.filter((it) => it.status !== "dropped");
+  const nSel = kept.filter((it) => g.selected.has(it.hz)).length;
+  out += `<div class="panel results">` + g.items.map((it) => {
+    const badge = it.status === "verified" ? `<span class="chip ok">✓ In CC-CEDICT</span>` : it.status === "corrected" ? `<span class="chip warn">Pinyin corrected</span>` : `<span class="chip bad">Not found · dropped</span>`;
+    const dis = it.status === "dropped" || g.added;
+    return `<div class="result ${it.status === "dropped" ? "dropped" : ""}">
+      <input type="checkbox" id="pick-${esc(it.hz)}" data-action="pick" data-hz="${esc(it.hz)}" ${g.selected.has(it.hz) ? "checked" : ""} ${dis ? "disabled" : ""} aria-label="Add ${esc(it.en)}">
+      ${it.status === "dropped" ? `<span class="play" aria-hidden="true" style="opacity:.3">${ICON_PLAY}</span>` : playBtn(it.hz, it.en)}
+      <div><div class="r-py">${pinyinHTML(it.py, false)}</div><div class="r-zh zh" lang="zh">${esc(it.hz)}</div></div>
+      <div class="r-en">${esc(it.en)}</div>
+      <div class="r-badge">${badge}</div>
+      ${it.note ? `<div class="r-note">${esc(it.note)}</div>` : ""}
+    </div>`;
+  }).join("") + `<div class="results-foot"><span style="color:var(--muted);font-size:14px">${kept.length} of ${g.items.length} suggestions passed the dictionary check.</span>
+    ${g.added ? `<span class="chip ok">Added to “${esc(g.deck)}”</span>` : `<button class="btn primary" data-action="addWords" ${nSel ? "" : "disabled"}>Add ${nSel} word${nSel === 1 ? "" : "s"} to “${esc(g.deck)}”</button>`}</div></div>`;
+  const raw = { topic: g.topic, words: g.items.map((it) => ({ hanzi: it.hz, pinyin: it.llmPy, english: it.en, example: it.ex ? { hanzi: it.ex.hz, pinyin: it.ex.py, english: it.ex.en } : null })) };
+  out += `<details class="json"><summary>See the model's raw structured output</summary><pre>${esc(JSON.stringify(raw, null, 2))}</pre></details>`;
+  return out;
+}
+function startGenerate(topic) {
+  const key = /kitchen|cook|fridge|spoon|plate/i.test(topic) ? "kitchen" : "tea";
+  const src = GENERATED[key];
+  const fresh = src.items.filter((it) => !byHz(it.hz));
+  const items = fresh.length ? fresh : src.items;
+  state.gen = { topic, deck: src.deck, items, step: 0, selected: new Set(items.filter((i) => i.status !== "dropped").map((i) => i.hz)), added: !fresh.length };
+  render();
+  const tick = () => { state.gen.step++; if (state.view === "add") render(); if (state.gen.step < 4) setTimeout(tick, 650); else if (state.gen.added) toast("These sample words are already in your bank."); };
+  setTimeout(tick, 650);
+}
+function addWords() {
+  const g = state.gen; let n = 0;
+  g.items.forEach((it) => {
+    if (it.status === "dropped" || !g.selected.has(it.hz) || byHz(it.hz)) return;
+    const id = Math.max(...WORDS.map((w) => w.id)) + 1;
+    WORDS.push({ id, hz: it.hz, py: it.py, en: it.en, deck: g.deck, state: "new", due: "Today", src: it.status === "corrected" ? "AI · corrected" : "AI · verified", ex: it.ex, ex2: it.ex2 });
+    state.queue.push(id); n++;
+  });
+  g.added = true; render();
+  toast(`Added ${n} words. They're in today's review queue.`);
+}
+
+/* ---------- Word bank ---------- */
+function renderBank() {
+  const q = strip(state.bankQuery);
+  const rows = WORDS.filter((w) => !q || strip(w.en).includes(q) || strip(pyText(w)).includes(q.replace(/\s/g, "")) || w.hz.includes(state.bankQuery.trim()));
+  return `<div class="view-head"><div><h1>Word bank</h1><p>Every word you've saved, with its audio and when FSRS will show it next.</p></div>
+    <label for="bankSearch" style="position:absolute;left:-9999px">Search words</label>
+    <input class="search" id="bankSearch" placeholder="Search English or pinyin…" value="${esc(state.bankQuery)}"></div>
+  <div class="panel table-wrap"><table>
+    <thead><tr><th></th><th>Pinyin</th><th>English</th><th>Characters</th><th>Deck</th><th>Source</th><th>Status</th><th>Next review</th></tr></thead>
+    <tbody>${rows.map((w) => `<tr>
+      <td>${playBtn(w.hz, w.en)}</td><td style="font-size:17px">${pinyinHTML(w.py, false)}</td><td>${esc(w.en)}</td>
+      <td class="zh" lang="zh" style="color:var(--muted)">${esc(w.hz)}</td><td>${esc(w.deck)}</td>
+      <td><span class="chip ${w.src.startsWith("AI") ? "ok" : ""}">${esc(w.src)}</span></td>
+      <td><span class="pill ${w.state}">${w.state[0].toUpperCase() + w.state.slice(1)}</span></td><td class="num">${esc(w.due)}</td></tr>`).join("") || `<tr><td colspan="8" style="color:var(--muted)">No words match “${esc(state.bankQuery)}”.</td></tr>`}</tbody>
+  </table></div>`;
+}
+
+/* ---------- Listening ---------- */
+function renderListen() {
+  const e = state.ep;
+  const dueSet = new Set(state.queue.slice(state.pos).map((id) => byId(id).hz));
+  return `<div class="view-head"><div><h1>Listening</h1><p>A short dialogue written each day from the words you're due to review, plus a couple of new ones. Listen first, then turn on help if you need it.</p></div></div>
+  <div class="panel">
+    <div class="episode-head">
+      <div><h2 style="font-size:20px">${esc(EPISODE.title)}</h2><div style="color:var(--muted);font-size:14px">Today · about 1 minute · ${EPISODE.lines.length} lines</div></div>
+      <div class="row"><button class="btn primary" data-action="playAll">${e.playing >= 0 ? "Stop" : "Play all"}</button>
+      <div class="toggles">
+        <label><input type="checkbox" id="tPy" data-action="tog" data-k="py" ${e.py ? "checked" : ""}> Pinyin</label>
+        <label><input type="checkbox" id="tEn" data-action="tog" data-k="en" ${e.en ? "checked" : ""}> English</label>
+        <label><input type="checkbox" id="tZh" data-action="tog" data-k="zh" ${e.zh ? "checked" : ""}> Characters</label>
+      </div></div>
+    </div>
+    <div class="lines">${EPISODE.lines.map((l, i) => `<div class="line ${e.playing === i ? "playing" : ""}" id="line-${i}">
+      <div class="who">${l.who}</div>${playBtn(l.hz, "line " + (i + 1))}
+      <div>${e.py ? `<div class="t-py">${esc(l.py)}</div>` : ""}${e.zh ? `<div class="t-zh zh" lang="zh">${esc(l.hz)}</div>` : ""}${e.en ? `<div class="t-en">${esc(l.en)}</div>` : ""}
+        ${!e.py && !e.en && !e.zh ? `<div class="t-en">Audio only</div>` : ""}
+        ${l.uses.length ? `<div class="uses">${l.uses.map((hz) => { const w = byHz(hz); const label = w ? pyText(w) : hz; const cls = !w ? "accent" : dueSet.has(hz) ? "warn" : ""; const tag = !w ? "new" : dueSet.has(hz) ? "due" : "known"; return `<span class="chip ${cls}">${esc(label)} · ${tag}</span>`; }).join("")}</div>` : ""}
+      </div></div>`).join("")}</div>
+    <div class="quiz"><h3 style="font-size:17px">Check your listening</h3>
+      ${EPISODE.quiz.map((q, qi) => `<div class="q"><p>${qi + 1}. ${esc(q.q)}</p><div class="opts">${q.opts.map((o, oi) => {
+        const a = e.answers[qi]; const cls = a === undefined ? "" : oi === q.a ? "right" : a === oi ? "wrong" : "";
+        return `<button class="opt ${cls}" data-action="answer" data-q="${qi}" data-o="${oi}" ${a !== undefined ? "disabled" : ""}>${esc(o)}</button>`; }).join("")}</div></div>`).join("")}
+    </div>
+  </div>`;
+}
+function playAll() {
+  const e = state.ep;
+  if (e.playing >= 0) { e.playing = -1; window.speechSynthesis && window.speechSynthesis.cancel(); render(); return; }
+  const step = (i) => {
+    if (i >= EPISODE.lines.length || state.ep.playing === -1 && i > 0) { state.ep.playing = -1; if (state.view === "listen") render(); return; }
+    state.ep.playing = i; if (state.view === "listen") render();
+    say(EPISODE.lines[i].hz, 0.85, () => { if (state.ep.playing === i) setTimeout(() => step(i + 1), 450); });
+  };
+  step(0);
+}
+
+/* ---------- Under the hood ---------- */
+function renderHood() {
+  const rows = [
+    ["Add words", "POST /api/words/generate", ["AI SDK generateObject", "gpt-6-luna", "Zod schema", "CC-CEDICT lookup", "pinyin-pro", "Supabase: words"], "Structured output, then grounding against a dictionary"],
+    ["Audio", "GET /api/audio/[wordId]", ["cache check", "gpt-4o-mini-tts", "Supabase Storage"], "Generated once per word and voice, then served from storage"],
+    ["Review", "server action gradeCard()", ["ts-fsrs", "Supabase: reviews"], "No AI. FSRS picks the next due date from your grade"],
+    ["Tutor", "POST /api/tutor (streaming)", ["Redis rate limit", "current card + dictionary entry + known words", "AI SDK streamText", "gpt-6-luna"], "Context-aware chat grounded in your own data"],
+    ["Listening", "POST /api/episodes", ["due words from FSRS", "generateObject", "gpt-6-luna", "TTS per line"], "Generated content built from your review schedule"],
+  ];
+  return `<div class="view-head"><div><h1>Under the hood</h1><p>What each feature calls in the real Next.js app. Use this as the map when we build it.</p></div></div>
+  <div class="panel table-wrap"><table class="hood">
+    <thead><tr><th>Feature</th><th>Entry point</th><th>Pipeline</th><th>Pattern</th></tr></thead>
+    <tbody>${rows.map((r) => `<tr><td>${r[0]}</td><td><code>${esc(r[1])}</code></td><td><div class="flow">${r[2].map((s) => `<span>${esc(s)}</span>`).join("<i>→</i>")}</div></td><td style="color:var(--muted)">${esc(r[3])}</td></tr>`).join("")}</tbody>
+  </table></div>
+  <p class="note">This prototype runs entirely in your browser with sample data. The dictionary checks, model output and tutor replies are scripted, and audio comes from your browser's built-in voice instead of OpenAI TTS.</p>`;
+}
+
+/* ---------- Tutor ---------- */
+function tutorWord() { return currentWord() || byHz("奶茶"); }
+function renderTutorContext() {
+  const w = tutorWord(); const known = WORDS.filter((x) => x.state === "review").length + KNOWN_EXTRA;
+  $("#ctx").innerHTML = (state.view === "review" && currentWord()
+    ? `<span class="chip accent">Card: ${esc(pyText(w))} · ${esc(w.en)}</span>`
+    : `<span class="chip accent">Your word bank</span>`) + `<span class="chip">CC-CEDICT entry</span><span class="chip">${known} known words</span>`;
+  $("#askInput").placeholder = state.view === "review" && currentWord() ? `Ask about ${pyText(w)}…` : "Ask about any word…";
+}
+const sayBlock = (s) => `<div class="say">${playBtn(s.hz, s.en)}<div><div class="s-py">${esc(s.py)}</div><div class="s-en">${esc(s.en)}</div></div></div>`;
+const TONE_DESC = { 1: "tone 1: high and level, held steady", 2: "tone 2: rising, like a surprised “huh?”", 3: "tone 3: low and dipping (in fast speech it often just stays low)", 4: "tone 4: sharp fall, like a firm “no!”", 5: "neutral tone: short and light" };
+function botReply(kind, text) {
+  const w = tutorWord();
+  if (kind === "tones") {
+    const parts = w.py.map((s) => { const t = toneOf(s); return `<p><b class="tone${t}">${esc(s)}</b>, ${TONE_DESC[t]}.</p>`; }).join("");
+    const sandhi = w.py.length > 1 && w.py.slice(0, -1).some((s, i) => toneOf(s) === 3 && toneOf(w.py[i + 1]) === 3) ? `<p>Two third tones in a row: the first one is said as a rising tone 2.</p>` : "";
+    return `<p>Here's <b>${esc(pyText(w))}</b> syllable by syllable:</p>${parts}${sandhi}${sayBlock({ hz: w.hz, py: pyText(w), en: w.en })}`;
+  }
+  if (kind === "example") return `<p>Another sentence with <b>${esc(pyText(w))}</b>, using words you already know:</p>${sayBlock(w.ex2)}`;
+  if (kind === "slow") { say(w.hz, 0.55); return `<p>Playing <b>${esc(pyText(w))}</b> at a slower speed. Listen for the tone contour on each syllable.</p>`; }
+  if (kind === "compare") return `<p>Both can mean “want”, but they feel different:</p>
+    <p><b>yào</b> is direct. It's the normal word when ordering.</p>${sayBlock(S("我要一杯奶茶。","Wǒ yào yì bēi nǎichá.","I'll have a milk tea."))}
+    <p><b>xiǎng</b> is softer, “I'd like to / I feel like”, and is usually followed by a verb.</p>${sayBlock(S("我想喝奶茶。","Wǒ xiǎng hē nǎichá.","I'd like to drink some milk tea."))}
+    <p>xiǎng also means “to miss someone” and “to think”.</p>`;
+  if (kind === "measure") return `<p><b>bēi</b> is a measure word for drinks. Mandarin needs one between a number and a noun: “one cup milk tea”.</p>${sayBlock(S("一杯奶茶","yì bēi nǎichá","one cup of milk tea"))}${sayBlock(S("两杯","liǎng bēi","two cups"))}<p>Note: 一 changes to <b>yì</b> before bēi.</p>`;
+  return `<p>Sample reply. In the real app your question (“${esc(text)}”) goes to the tutor endpoint along with ${esc(pyText(w))}, its dictionary entry and your known words, and the answer streams back here.</p><p>Try one of the suggested questions to see scripted answers.</p>`;
+}
+function classify(text) {
+  const t = text.toLowerCase();
+  if (/slow/.test(t)) return "slow";
+  if (/tone|pronoun|sound/.test(t)) return "tones";
+  if (/example|sentence|use it/.test(t)) return "example";
+  if (/要|想|yao|xiang|differ|vs|versus/.test(t)) return "compare";
+  if (/measure|杯|bei|cup/.test(t)) return "measure";
+  return "other";
+}
+function renderChat() {
+  $("#msgs").innerHTML = state.chat.map((m) => `<div class="msg ${m.role}">${m.html}</div>`).join("") + (state.busy ? `<div class="typing">Tutor is answering…</div>` : "");
+  $("#msgs").scrollTop = $("#msgs").scrollHeight;
+  $("#quick").innerHTML = [["tones", "Break down the tones"], ["example", "Another example"], ["slow", "Say it slower"], ["compare", "要 vs 想?"]]
+    .map(([k, l]) => `<button data-action="quick" data-k="${k}">${l}</button>`).join("");
+}
+function ask(text, kind) {
+  if (state.busy) return;
+  state.chat.push({ role: "me", html: `<p>${esc(text)}</p>` }); state.busy = true; renderChat();
+  setTimeout(() => { state.busy = false; state.chat.push({ role: "bot", html: botReply(kind || classify(text), text) }); renderChat(); }, 600);
+}
+
+/* ---------- Render + events ---------- */
+function render() {
+  renderNav();
+  const v = { review: renderReview, add: renderAdd, bank: renderBank, listen: renderListen, hood: renderHood }[state.view];
+  $("#main").innerHTML = v();
+}
+
+document.addEventListener("click", (ev) => {
+  const sayEl = ev.target.closest("[data-say]");
+  if (sayEl) { say(sayEl.dataset.say, +(sayEl.dataset.rate || 0.85)); return; }
+  const el = ev.target.closest("[data-action]"); if (!el) return;
+  const a = el.dataset.action;
+  if (a === "nav") { state.view = el.dataset.view; render(); renderTutorContext(); $("#main").focus({ preventScroll: true }); }
+  else if (a === "mode") { state.mode = el.dataset.mode; state.revealed = false; render(); }
+  else if (a === "play") playCurrent();
+  else if (a === "slow") playCurrent(0.55);
+  else if (a === "reveal") reveal();
+  else if (a === "grade") grade(+el.dataset.g);
+  else if (a === "restart") { WORDS.forEach((w) => { if (w.due.startsWith("In")) w.due = "Today"; }); state.queue = [1, 6, 4, 3, 10, 8, 5, 9]; state.pos = 0; state.revealed = false; render(); renderTutorContext(); }
+  else if (a === "topic") { $("#topic").value = el.dataset.t; startGenerate(el.dataset.t); }
+  else if (a === "pick") { const s = state.gen.selected; el.checked ? s.add(el.dataset.hz) : s.delete(el.dataset.hz); render(); }
+  else if (a === "addWords") addWords();
+  else if (a === "tog") { state.ep[el.dataset.k] = el.checked; render(); }
+  else if (a === "answer") { state.ep.answers[+el.dataset.q] = +el.dataset.o; render(); }
+  else if (a === "playAll") playAll();
+  else if (a === "quick") { const map = { tones: "Break down the tones", example: "Give me another example", slow: "Say it slower", compare: "What's the difference between 要 and 想?" }; ask(map[el.dataset.k], el.dataset.k); }
+});
+document.addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  if (ev.target.id === "genForm") { const t = $("#topic").value.trim(); if (t) startGenerate(t); else toast("Type a topic or some English words first."); }
+  if (ev.target.id === "askForm") { const i = $("#askInput"); const t = i.value.trim(); if (!t) return; i.value = ""; ask(t); }
+});
+document.addEventListener("input", (ev) => {
+  if (ev.target.id === "bankSearch") { state.bankQuery = ev.target.value; const pos = ev.target.selectionStart; render(); const s = $("#bankSearch"); s.focus(); s.setSelectionRange(pos, pos); }
+});
+document.addEventListener("keydown", (ev) => {
+  if (state.view !== "review" || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  const tag = (ev.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select") return;
+  if (ev.key === " ") { ev.preventDefault(); playCurrent(); }
+  else if (ev.key.toLowerCase() === "s") playCurrent(0.55);
+  else if (ev.key === "Enter") { if (tag !== "button") { ev.preventDefault(); reveal(); } }
+  else if (/^[1-4]$/.test(ev.key)) grade(+ev.key);
+});
+
+state.chat.push({ role: "bot", html: `<p>Ask me anything about the card you're on. I know which words you've learned, so my examples stick to them.</p>` });
+render(); renderTutorContext(); renderChat();
+</script>
+</body>
+</html>

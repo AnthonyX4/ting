@@ -1,0 +1,29 @@
+# Secrets: OpenAI and Supabase keys live here, never commit
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# CC-CEDICT data (large, CC BY-SA); step 3 uses an import script to download it
+data/cedict/
+cedict*.txt
+cedict*.u8
+cedict*.gz
+
+# Playwright
+test-results/
+playwright-report/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+npm-debug.log*
