@@ -1,7 +1,7 @@
 # Handoff: Tīng (Mandarin-by-ear app)
 
-> Last session: 2026-11-19 (planning + learning plan + local-only revision). Read this first, then `docs/SPEC.md` for full detail.
-> Project folder: `C:\2026 Projects\language-learning-app` (contains only `docs/` so far: no code yet).
+> Last session: 2026-11-26 (step 1 done). Read this first, then `docs/SPEC.md` for full detail.
+> Project folder: `C:\2026 Projects\language-learning-app` (contains `docs/`, `LEARNING.md` and the throwaway `sandbox/` from step 0).
 
 ## What the project is (one paragraph)
 A desktop-first, **single-user, local-only** Next.js web app for learning Mandarin vocabulary **by ear**, for a learner who can't read characters. Type an English topic or word list → the LLM suggests Mandarin words as structured JSON → each word is **checked against CC-CEDICT** (the dictionary's pinyin wins) → audio is generated once and cached → you review with audio-first flashcards scheduled by **FSRS**, with an **AI tutor panel** beside each card. Week 2 adds a **daily listening episode** built from due words. It's a resume project to show LLM integration patterns, so the code must stay readable and explainable.
@@ -13,9 +13,11 @@ A desktop-first, **single-user, local-only** Next.js web app for learning Mandar
 - **Local-only, no sign-in (D9).** Single user, run with `npm run dev`. No `user_id` columns, no RLS policies. Auth is already on the resume (JWT in Raptors Pick'em and the sneaker store). Shown to recruiters via README + demo video.
 - **No Redis (D10).** Daily AI caps use a Postgres counter (`ai_usage` table, atomic upsert) behind `lib/usage`, plus the OpenAI dashboard spending limit as the hard backstop. Redis is better learned in Raptors Pick'em (leaderboard sorted sets, chat pub/sub).
 - **No FastAPI / Python backend (D11).** Route handlers + server actions + `lib/` services replace it. A small Python service is only considered later if a stretch goal needs a Python-only model (e.g. local Whisper/VAD).
+- **TTS voice: `cedar` with `gpt-4o-mini-tts` (chosen in the step 1 tone test).** Native `audio-cmn` recordings play first when one exists (plan from SPEC; Anthony can revisit).
+- **Audio provider: OpenAI only for now (decided 2026-11-26).** `gpt-4o-mini-tts` (and `tts-1`/`tts-1-hd`) shut down on **Jan 6, 2027**; OpenAI's named replacement `gpt-realtime-2.1-mini` does not support `/v1/audio/speech`. Audio is cached, so generated files survive the shutdown, but new words after that date need another provider. Revisit before Jan 6: the AI SDK's `generateSpeech` also supports Google `gemini-3.8-flash-tts`, so switching is one line in `lib/audio`. Native `audio-cmn` recordings cover most HSK words.
 - **Budget:** $10 of OpenAI credit already bought. Set a monthly spending limit; keys stay server-side only.
 - **Principles:** the LLM proposes, the dictionary decides · generate audio once and cache it by content hash · thin route handlers, logic in `lib/` services · storage hidden behind service interfaces so implementations can be swapped.
-- Full decisions log (D1–D11): SPEC.md §11.
+- Full decisions log (D1–D12): SPEC.md §11.
 
 ## Artifacts
 - `docs/SPEC.md`: full spec (features, architecture, endpoints, draft data model, AI details, costs, prior art, plan, open questions). Also in the claude.ai Project as `claude/SPEC.md`.
@@ -62,11 +64,18 @@ Throwaway experiments only where they settle something: step 0 (Next.js foundati
 
 Stretch after v1: Chrome extension (reuses `POST /api/words`) · voice roleplay · pronunciation check.
 
+## Progress
+- **Step 0 done (2026-11-26).** Toy page in `sandbox/` (throwaway): server component list, `MeaningToggle` client component, `addWordAction` server action + `revalidatePath`, `GET /api/wordlist`, all through `lib/words.ts` (in-memory array on `globalThis`). Anthony's explain-back is in `LEARNING.md` at the repo root.
+- Version notes learned in step 0: create-next-app gives **Next.js 16.4** with **Cache Components on by default** (`cacheComponents: true`), so GET route handlers and pages with no runtime data are prerendered in production builds. `LayoutProps`/`PageProps` are generated types: run `npm run dev` or `npx next typegen` once in a fresh clone. Run `npm install` on Windows, not from the Linux VM shell (native binaries differ). Deleting files in the project folder from Claude's shell needs permission, so edit files in place.
+- Anthony prefers short, concrete instructions (exact files and steps), and may ask Claude to do the hands-on change; still ask for the explain-back.
+- **Step 1 done (2026-11-26).** Tone test in `experiments/tts-tone-test/` (throwaway): `words.mjs` = 12 tone-test words, `generate.mjs` = native download + OpenAI `marin`/`cedar` via AI SDK `generateSpeech` (with `instructions`) + builds `compare.html`. Anthony listened and picked **cedar**. The only parts that carry into the app are the `generateSpeech` call, "skip if already generated" caching, and the key read from `OPENAI_API_KEY` server-side (all reused in step 5 `lib/audio`). OpenAI isn't reachable from Claude's shell, so Anthony runs OpenAI calls on Windows.
+- Anthony wants to reach the real app quickly: steps 0–1 were the only throwaway steps; everything from step 2 on is the real project.
+
 ## Next action
-Start **step 0**: primer on the App Router, then the toy page.
+Start **step 2**: repo + database (new Next.js app with the prototype's look, Supabase project + first migration). First the step 1 explain-back in `LEARNING.md` if not yet written.
 
 ## Open questions
-Voice quality (step 1) · which OpenAI voice and prompt · Supabase cloud free tier (leaning) vs local Supabase CLI + Docker · daily cap values per AI endpoint · licenses for the `audio-cmn` and HSK datasets · final app name.
+Audio provider after Jan 6, 2027 (OpenAI TTS shutdown) · Supabase cloud free tier (leaning) vs local Supabase CLI + Docker · daily cap values per AI endpoint · licenses for the `audio-cmn` and HSK datasets · final app name.
 
 ## How Anthony wants to work
 - Claude writes most of the code, **but not at the expense of learning**: follow the learning approach above, explain the architecture and the reasoning before implementing, and relate new concepts to things he already knows (React, FastAPI, Postgres, ECE coursework).

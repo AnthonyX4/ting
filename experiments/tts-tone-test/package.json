@@ -1,0 +1,13 @@
+{
+  "name": "tts-tone-test",
+  "private": true,
+  "type": "module",
+  "description": "Step 1 experiment: do OpenAI's Mandarin voices get the tones right?",
+  "scripts": {
+    "generate": "node --env-file=.env.local generate.mjs"
+  },
+  "dependencies": {
+    "@ai-sdk/openai": "^4.0.125",
+    "ai": "^7.0.183"
+  }
+}

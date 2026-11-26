@@ -1,6 +1,6 @@
 # Tīng (听): Project Spec
 
-> **Status:** planning · **Last updated:** 2026-11-19 (local-only revision) · **Owner:** Anthony
+> **Status:** planning · **Last updated:** 2026-11-26 (step 1: TTS voice chosen; OpenAI TTS shutdown noted) · **Owner:** Anthony
 > **Scope:** single-user, runs locally. No sign-in, no public deployment, no Redis (see D9–D11).
 > **Working name:** Tīng (听, "listen"). Rename freely.
 > **Prototype:** clickable UI with sample data: https://claude.ai/artifact/BedCLCKF2aGcFik4HZcSMM
@@ -270,12 +270,14 @@ Eleven steps (0–10). Each step introduces at most one or two new technologies 
 | D9 | Local-only, single user, no sign-in | Supabase Auth + RLS + Vercel deploy | Saves about 2 days for the AI features; JWT auth and route ownership checks are already shown in Raptors Pick'em and the sneaker store; adding accounts later is one migration |
 | D10 | No Redis; daily AI caps via a Postgres counter behind `lib/usage` | Redis rate limiting / caching | With one user, every Redis job is already covered (Postgres, Storage, OpenAI spending limit); the interface allows swapping to Redis if ever needed. Redis is better learned in Raptors Pick'em (leaderboard sorted sets, chat pub/sub) |
 | D11 | No separate Python/FastAPI backend | FastAPI + Next.js frontend | Everything needed is in TypeScript; one repo, one language; revisit only if a stretch goal needs a Python-only model |
+| D12 | OpenAI only for TTS for now (`gpt-4o-mini-tts`, voice `cedar`) | Gemini 3.8 Flash TTS now; mix providers | One key, simplest; voice passed the tone test. `gpt-4o-mini-tts` shuts down Jan 6, 2027 and its named replacement doesn't support `/v1/audio/speech`; cached audio survives, and the AI SDK makes switching provider a one-line change in `lib/audio` |
 
 ---
 
 ## 12. Open questions
-- [ ] Is OpenAI's Mandarin voice good enough on tones? Test about 12 words against native recordings before committing (D5).
-- [ ] Which OpenAI voice and instruction prompt sound most natural for single words?
+- [x] *(Step 1: yes, `cedar` chosen.)* Is OpenAI's Mandarin voice good enough on tones? Test about 12 words against native recordings before committing (D5).
+- [x] *(Step 1: `cedar`.)* Which OpenAI voice and instruction prompt sound most natural for single words?
+- [ ] Audio provider after OpenAI's TTS models shut down on Jan 6, 2027 (see D12).
 - [ ] Supabase cloud free tier (leaning) vs. local Supabase CLI with Docker Desktop.
 - [ ] Daily caps per AI endpoint (starting point: generate 50, tutor 200, TTS 500, episode 3).
 - [ ] Licenses of the `audio-cmn` and HSK list datasets; attribution for CC-CEDICT (CC BY-SA).
