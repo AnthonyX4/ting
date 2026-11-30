@@ -1,6 +1,6 @@
 # Tīng (听): Project Spec
 
-> **Status:** planning · **Last updated:** 2026-11-26 (step 1: TTS voice chosen; OpenAI TTS shutdown noted) · **Owner:** Anthony
+> **Status:** planning · **Last updated:** 2026-11-27 (step 2: core tables and app shell) · **Owner:** Anthony
 > **Scope:** single-user, runs locally. No sign-in, no public deployment, no Redis (see D9–D11).
 > **Working name:** Tīng (听, "listen"). Rename freely.
 > **Prototype:** clickable UI with sample data: https://claude.ai/artifact/BedCLCKF2aGcFik4HZcSMM
@@ -160,22 +160,22 @@ Everything runs on the author's machine with `npm run dev`. Supabase is used onl
 
 ---
 
-## 7. Data model (draft, to be finalized next)
+## 7. Data model (core tables created in step 2: `supabase/migrations/…_create_core_tables.sql`)
 
 | Table | Key fields | Notes |
 |---|---|---|
-| `settings` | `id` (always 1), `level`, `tts_voice` | Single row of app settings |
+| `settings` | `id` (always 1, enforced by a check), `level` (`hsk1-2` / `hsk3` / `hsk4`), `tts_voice` (default `cedar`), `updated_at` | Single row of app settings |
 | `decks` | `id`, `name`, `topic` | e.g. "Ordering bubble tea" |
-| `words` | `id`, `deck_id`, `hanzi`, `pinyin`, `english`, `example_*`, `source` (`ai_verified` / `ai_corrected` / `hsk` / `extension`), `cedict_id` | One saved vocabulary item |
-| `cards` | `id`, `word_id`, `direction` (`listen` / `recall`), FSRS fields (`due`, `stability`, `difficulty`, `state`, `reps`, `lapses`, `last_review`) | Shaped to match `ts-fsrs`'s `Card` type |
-| `review_logs` | `id`, `card_id`, `rating`, `reviewed_at`, `elapsed_days`, `scheduled_days` | Used for stats and future FSRS parameter tuning |
+| `words` | `id`, `deck_id`, `hanzi`, `pinyin`, `english`, `example_*`, `source` (`ai_verified` / `ai_corrected` / `ai_phrase` / `hsk` / `extension`), `cedict_id` | One saved vocabulary item; unique on (`hanzi`, `pinyin`) |
+| `cards` | `id`, `word_id`, `direction` (`listen` / `speak`), FSRS fields (`due`, `stability`, `difficulty`, `scheduled_days`, `learning_steps`, `reps`, `lapses`, `state` 0–3, `last_review`) | Two cards per word; shaped to match `ts-fsrs`'s `Card` type |
+| `review_logs` | `id`, `card_id`, `rating` 1–4, `state`, `due`, `stability`, `difficulty`, `scheduled_days`, `learning_steps`, `reviewed_at` | Used for stats and future FSRS parameter tuning |
 | `audio_assets` | `hash` (text + voice), `storage_path`, `source` (`tts` / `native`) | Shared cache; one file per unique text + voice |
 | `cedict_entries` | `id`, `simplified`, `traditional`, `pinyin`, `definitions[]` | Loaded once from CC-CEDICT; indexed on `simplified` |
 | `episodes` | `id`, `date` (unique), `title`, `lines` (jsonb), `quiz` (jsonb), `word_ids[]` | One per day |
 | `tutor_messages` *(optional)* | `id`, `word_id`, `role`, `content` | Only if chat history is kept |
 | `ai_usage` | `day`, `endpoint` (`generate` / `tutor` / `tts` / `episode`), `count`; primary key (`day`, `endpoint`) | Daily caps and cost log; incremented with one atomic `insert … on conflict do update … returning count` |
 
-**Single user:** no `user_id` columns and no row-level security. The database is reached only from server code with the secret key, so RLS is enabled with no policies (nothing can read through the public key). Adding accounts later = one migration that adds `user_id` and RLS policies; the `lib/` services contain the change.
+**Single user:** no `user_id` columns. The database is reached only from server code with the secret key (`service_role`, which bypasses RLS), so RLS is enabled with no policies (nothing can read through the publishable key), and each table gets an explicit `grant … to service_role` only. The project still had Supabase's old default (new `public` tables granted to `anon`/`authenticated`), so migration 2 `revoke_public_role_grants` revoked those privileges and changed the default for future tables. Adding accounts later = one migration that adds `user_id` and RLS policies; the `lib/` services contain the change.
 
 ---
 
@@ -278,7 +278,7 @@ Eleven steps (0–10). Each step introduces at most one or two new technologies 
 - [x] *(Step 1: yes, `cedar` chosen.)* Is OpenAI's Mandarin voice good enough on tones? Test about 12 words against native recordings before committing (D5).
 - [x] *(Step 1: `cedar`.)* Which OpenAI voice and instruction prompt sound most natural for single words?
 - [ ] Audio provider after OpenAI's TTS models shut down on Jan 6, 2027 (see D12).
-- [ ] Supabase cloud free tier (leaning) vs. local Supabase CLI with Docker Desktop.
+- [x] *(Step 2: cloud free tier, project `ting`.)* Supabase cloud free tier vs. local Supabase CLI with Docker Desktop.
 - [ ] Daily caps per AI endpoint (starting point: generate 50, tutor 200, TTS 500, episode 3).
 - [ ] Licenses of the `audio-cmn` and HSK list datasets; attribution for CC-CEDICT (CC BY-SA).
 - [ ] Final app name.

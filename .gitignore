@@ -27,3 +27,10 @@ Thumbs.db
 .vscode/
 .idea/
 npm-debug.log*
+
+# Throwaway step 0 experiment (not part of the app)
+sandbox/
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
