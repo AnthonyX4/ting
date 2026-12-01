@@ -1,6 +1,6 @@
 # Handoff: Tīng (Mandarin-by-ear app)
 
-> Last session: 2026-11-30 (step 4 built, waiting for Anthony's run; Tīng is a **personal tool**, not a learning or resume project). Read this first, then `docs/SPEC.md` for full detail.
+> Last session: 2026-12-01 (step 5 audio done and verified; next: step 6 review. Tīng is a **personal tool**, not a learning or resume project). Read this first, then `docs/SPEC.md` for full detail.
 > Project folder: `C:\2026 Projects\language-learning-app` (is the git repo `github.com/AnthonyX4/ting`; the Next.js app lives at the root; `sandbox/` and `experiments/` are throwaway and git-ignored or excluded).
 
 ## What the project is (one paragraph)
@@ -17,7 +17,7 @@ A desktop-first, **single-user, local-only** Next.js web app for learning Mandar
 - **Audio provider: OpenAI only for now (decided 2026-11-26).** `gpt-4o-mini-tts` (and `tts-1`/`tts-1-hd`) shut down on **Jan 6, 2027**; OpenAI's named replacement `gpt-realtime-2.1-mini` does not support `/v1/audio/speech`. Audio is cached, so generated files survive the shutdown, but new words after that date need another provider. Revisit before Jan 6: the AI SDK's `generateSpeech` also supports Google `gemini-3.8-flash-tts`, so switching is one line in `lib/audio`. Native `audio-cmn` recordings cover most HSK words.
 - **Budget:** $10 of OpenAI credit already bought. Set a monthly spending limit; keys stay server-side only.
 - **Principles:** the LLM proposes, the dictionary decides · generate audio once and cache it by content hash · thin route handlers, logic in `lib/` services · storage hidden behind service interfaces so implementations can be swapped.
-- Full decisions log (D1–D16): SPEC.md §11.
+- Full decisions log (D1–D17): SPEC.md §11.
 
 ## Artifacts
 - `docs/SPEC.md`: full spec (features, architecture, endpoints, draft data model, AI details, costs, prior art, plan, open questions). Also in the claude.ai Project as `claude/SPEC.md`.
@@ -49,8 +49,8 @@ The learning loop (primer → Anthony designs → walkthrough → hands-on → e
 | 1 | TTS tone test *(experiment, done)* | ~12 words with `gpt-4o-mini-tts` vs `hugolpz/audio-cmn`; picked `cedar` |
 | 2 | Repo + database *(done)* | Next.js + Tailwind scaffold with the prototype's look; core tables; server-only Supabase client |
 | 3 | Dictionary service *(done)* | CC-CEDICT import into Postgres; `lib/dictionary` normalization + grounding with unit tests |
-| 4 | Generate + save words *(built)* | Server actions `generateAction` / `saveAction`, Add Words UI, `lib/words`, `lib/usage` daily caps, cards trigger |
-| 5 | Audio | `GET /api/audio/[id]`: native recording or TTS → Storage, cached by hash; `<PlayButton>` |
+| 4 | Generate + save words *(done)* | Server actions `generateAction` / `saveAction`, Add Words UI, `lib/words`, `lib/usage` daily caps, cards trigger |
+| 5 | Audio *(done)* | `GET /api/audio?text=`: cache → native recording (single-reading words) or TTS → private Storage; `<PlayButton>` |
 | 6 | Review | Cards + `gradeCard()` server action (`ts-fsrs`) + review UI with keyboard shortcuts, `<Pinyin>` tone colours/contours |
 | 7 | Word bank | Table with status/next review; search by English or pinyin (with/without tones) |
 | — | **End of week 1** | **A working app Anthony can use daily** |
@@ -94,10 +94,21 @@ Stretch after v1: Chrome extension (reuses `POST /api/words`) · voice roleplay 
   - Deps: `ai` 7.0.186, `@ai-sdk/openai` 4.0.126, `zod` 4.6.7 (AI SDK v7: `generateObject` still exists, but the docs recommend `generateText` + `Output.object`).
   - Checked by Claude in a scratch copy: 59 Vitest tests (incl. `generate.test.ts` running the real AI SDK against `MockLanguageModelV4`: schema parsing, retry, count limit, cap blocks the model call), `tsc`, `eslint`, `next build`; screenshots of the page (empty, generating, results, saved; light + dark) with stubbed data. Not run by Claude: the real OpenAI call and the real Supabase writes (not reachable from Claude's shells).
 
+- **Step 4 run + verified (2026-11-30).** Anthony generated "ordering at a chinese dim sum restaurant" and added 6 words (点心 corrected to `diǎn xin`; example pinyin corrections shown). Verified via the Supabase connector: 4 migrations; `ai_usage` = 1 generate today, RLS on, only `service_role` has table grants and function execute (`search_path=""`); trigger `words_create_cards` on words; 6 words all linked to CC-CEDICT (`ai_verified`/`ai_corrected`), 12 cards, every word has exactly 2; advisors only the expected INFO lints. Fixed the nav deck-count badge stretching when a deck name wraps (`components/study-summary.tsx`). Observed: the model sometimes reuses the same example sentence for two words (要 and 这个); fine for now.
+
+- **Steps 3–4 committed (2026-11-30)** as `938ed68`.
+- **Step 5 built (2026-12-01), waiting for Anthony's run.**
+  - Migration `20261201045400_create_audio_cache.sql`: `audio_assets` (sha256 `hash` PK with hex check, `text`, `source` tts/native, `storage_path`, `bytes`; RLS on; grant select/insert to service_role) + private Storage bucket `audio` (mp3 only, 2 MB). Verified on local Postgres 16 with a stand-in `storage.buckets`.
+  - `lib/audio/keys.ts` (pure: `TTS` settings = gpt-4o-mini-tts / cedar / step 1 instructions, `ttsKey`, `nativeKey`, `nativeUrl`, `isSpeakable` ≤ 60 chars with Chinese, `hasSingleReading` polyphone guard), `lib/audio/store.ts` (`findAsset`, `readAsset`, `saveAsset`: Storage upload `upsert` + index row `ignoreDuplicates`), `lib/audio/service.ts` (`getAudio`: cache → native if one reading and the file exists → TTS after `consumeUsage("tts")`; `warmAudio` stops at the cap). `lib/ai.ts` adds `SPEECH_MODEL`.
+  - `app/api/audio/route.ts` (GET, 400 bad text, 429 cap, 502 other errors with message; `Cache-Control: private, max-age=604800`; `X-Audio-Source` header). `components/play-button.tsx` (fetches once per text per page visit, one sound at a time, loading/playing/error states, server error as tooltip, `rate` prop for slow playback later). Add Words shows play buttons for each word and example. `saveAction` warms audio for saved words + examples with `after()`.
+  - audio-cmn: CC BY-SA (HSK words by Yue Tan), credited in README. Checked from Claude's shell: 名字, 菜单, 茶, 点心 exist; 奶茶, 买单 don't (→ TTS).
+  - Checked by Claude: 75 Vitest tests (incl. `service.test.ts` with `MockSpeechModelV4`: native path, cache hit without network, polyphone → TTS, sentence → TTS + cap, cap blocks TTS), `tsc`, `eslint`, `next build` (`/api/audio` dynamic), screenshot of the play buttons with a stubbed route. Not run by Claude: real OpenAI TTS and real Storage upload.
+
+- **Step 5 run + verified (2026-12-01).** Anthony played words on Add Words ("sounds good"). Verified via the connector: 5 migrations; bucket `audio` private, mp3 only, 2 MB; 6 TTS files (169 kB) = 6 objects in the bucket = `tts` usage 6; `audio_assets` RLS on, only `service_role` grants; advisors only the expected INFO lints. All 6 were dim sum dishes (虾饺, 烧卖, 肠粉, 叉烧包, 萝卜糕, 蛋挞), not HSK words, so the native path hasn't run for real yet. The 6 words saved in step 4 have no audio yet; they get it on first play.
+
 ## Next action
-1. Anthony (Windows, repo root): `npm install` → `npm test` → `npm run db:push` → `npm run dev`, open `/add`, generate a topic, add some words.
-2. Claude verifies through the Supabase connector: migration listed, `ai_usage` grants/RLS, function privileges, trigger, words + cards rows, advisors.
-3. Commit step 3 and step 4 (two commits are fine: step 3 = dictionary files, step 4 = the rest). Then step 5 (audio).
+1. Anthony commits step 5 (`git add -A`, commit, push).
+2. **Step 6 (review):** cards + `ts-fsrs` + `gradeCard()` server action + review UI (Space play, S slow, Enter reveal, 1–4 grade, next interval on each grade button), `<Pinyin>` with pitch contours, `listen` and `speak` card directions.
 
 ## Open questions
 Audio provider after Jan 6, 2027 (OpenAI TTS shutdown) · daily cap values per AI endpoint · licenses for the `audio-cmn` and HSK datasets · final app name.

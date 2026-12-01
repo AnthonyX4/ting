@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { warmAudio } from "@/lib/audio/service";
 import { generateSuggestions, type GenerateResult } from "@/lib/words/generate";
 import { GenerateInput, SaveWordsInput } from "@/lib/words/schema";
 import { saveWords, type SaveResult } from "@/lib/words/store";
@@ -30,6 +32,9 @@ export async function saveAction(input: unknown): Promise<ActionResult<SaveResul
   try {
     const result = await saveWords(parsed.data);
     revalidatePath("/", "layout"); // refresh the deck list and counts in the left nav
+    // After the response is sent: make audio for the new words and their examples,
+    // so reviews play instantly. Cached audio is skipped; failures are only logged.
+    after(() => warmAudio(parsed.data.words.flatMap((w) => [w.hanzi, w.example.hanzi])));
     return { ok: true, data: result };
   } catch (error) {
     return failure("Saving words failed", error);

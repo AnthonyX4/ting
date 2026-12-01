@@ -1,6 +1,6 @@
 # Tīng (听): Project Spec
 
-> **Status:** building (steps 0–3 done, step 4 built) · **Last updated:** 2026-11-30 (step 4: Add words; D15, D16) · **Owner:** Anthony
+> **Status:** building (steps 0–4 done, step 5 built) · **Last updated:** 2026-12-01 (step 5: audio; D17) · **Owner:** Anthony
 > **Scope:** single-user, runs locally. No sign-in, no public deployment, no Redis (see D9–D11).
 > **Working name:** Tīng (听, "listen"). Rename freely.
 > **Prototype:** clickable UI with sample data: https://claude.ai/artifact/BedCLCKF2aGcFik4HZcSMM
@@ -120,7 +120,7 @@ Everything runs on the author's machine with `npm run dev`. Supabase is used onl
 |---|---|---|---|
 | Add words | server action `generateAction` (`app/add/actions.ts`) | usage limit → AI SDK `generateText` + `Output.object` (Zod schema) → `gpt-6-luna` → CC-CEDICT check of each word and example sentence → return suggestions | Structured output + grounding |
 | Save words | server action `saveAction`; `POST /api/words` added with the extension (stretch) | validate → find/create deck → insert words (duplicates skipped) → trigger creates listen + speak cards | Plain CRUD |
-| Audio | `GET /api/audio/[id]` | check cache → native recording or `gpt-4o-mini-tts` → Supabase Storage → return URL | Generate once, cache forever |
+| Audio | `GET /api/audio?text=…` (`app/api/audio/route.ts` → `lib/audio/service.ts`) | cache lookup (`audio_assets`) → native `audio-cmn` recording if the word has one CC-CEDICT reading, else `gpt-4o-mini-tts` (`cedar`, counts against the `tts` cap) → Storage → stream mp3 bytes; also warmed in the background after saving words (`after()` in `saveAction`) | Generate once, cache forever |
 | Review | server action `gradeCard()` | `ts-fsrs` → update card → insert review log | No AI |
 | Tutor | `POST /api/tutor` (streaming) | usage limit → build context (card, dictionary entry, known words) → AI SDK `streamText` | Context-aware chat (small RAG) |
 | Listening | `POST /api/episodes` | due words from FSRS → structured output (dialogue + quiz) → TTS per line → cache | Generated content |
@@ -145,7 +145,7 @@ Everything runs on the author's machine with `npm run dev`. Supabase is used onl
 | Database / Storage | **Supabase** (cloud free tier) | Managed Postgres and file storage with little setup, and no Docker needed on Windows; Auth is not used |
 | LLM | **OpenAI `gpt-6-luna`** via **Vercel AI SDK** | Cheap, structured output and streaming; the AI SDK is the pattern Read Frog and Miteiru use |
 | TTS | **OpenAI `gpt-4o-mini-tts`** | Same key; accepts style instructions ("standard Mandarin, clear, slightly slow") |
-| Native audio | `hugolpz/audio-cmn` recordings for HSK words | Free, native speakers; reduces TTS calls (check its license before shipping) |
+| Native audio | `hugolpz/audio-cmn` recordings for HSK words (`64k/hsk/cmn-<hanzi>.mp3`) | Free, native speakers (CC BY-SA; credited in README); reduces TTS calls |
 | Dictionary | **CC-CEDICT** | Open Chinese–English dictionary used by Pleco, Miteiru and others |
 | Pinyin | **`pinyin-pro`** (MIT) | Accurate, fast, works in Node and the browser; tone and syllable utilities |
 | Word segmentation | `@node-rs/jieba` *(only if needed)* | For splitting example sentences into words (word-level highlights, extension) |
@@ -169,7 +169,7 @@ Everything runs on the author's machine with `npm run dev`. Supabase is used onl
 | `words` | `id`, `deck_id`, `hanzi`, `pinyin`, `english`, `example_*`, `source` (`ai_verified` / `ai_corrected` / `ai_phrase` / `hsk` / `extension`), `cedict_id` | One saved vocabulary item; unique on (`hanzi`, `pinyin`) |
 | `cards` | `id`, `word_id`, `direction` (`listen` / `speak`), FSRS fields (`due`, `stability`, `difficulty`, `scheduled_days`, `learning_steps`, `reps`, `lapses`, `state` 0–3, `last_review`) | Two cards per word, created by the `words_create_cards` trigger (step 4); shaped to match `ts-fsrs`'s `Card` type |
 | `review_logs` | `id`, `card_id`, `rating` 1–4, `state`, `due`, `stability`, `difficulty`, `scheduled_days`, `learning_steps`, `reviewed_at` | Used for stats and future FSRS parameter tuning |
-| `audio_assets` | `hash` (text + voice), `storage_path`, `source` (`tts` / `native`) | Shared cache; one file per unique text + voice |
+| `audio_assets` | `hash` (sha256 of `tts|model|voice|instructions|text` or `native|audio-cmn|text`), `text`, `source` (`tts` / `native`), `storage_path`, `bytes` | Step 5. Index for the private Storage bucket `audio` (mp3 only, 2 MB max); changing model, voice or instructions makes new audio |
 | `cedict_entries` | `id`, `simplified`, `traditional`, `pinyin` (CC-CEDICT's numbered form, e.g. `han4 zi4`), `definitions[]`; unique (`simplified`, `traditional`, `pinyin`) | Step 3. Loaded by `npm run db:import-cedict` (about 125k rows, ~50 MB); the unique index also serves lookups by `simplified`. Re-imports upsert on that natural key, so ids and `words.cedict_id` (FK, `on delete set null`) stay valid |
 | `episodes` | `id`, `date` (unique), `title`, `lines` (jsonb), `quiz` (jsonb), `word_ids[]` | One per day |
 | `tutor_messages` *(optional)* | `id`, `word_id`, `role`, `content` | Only if chat history is kept |
@@ -279,6 +279,7 @@ Eleven steps (0–10). Steps 0–2 followed the learning loop in `HANDOFF.md`; f
 | D14 | Personal tool only; the learning loop ends and Claude builds each step end to end (2026-11-30) | Keep it as a resume + learning project | Scope grew beyond what Anthony wanted for a resume piece; his resume gets a separate, much simpler MVP. Tīng stays for his own Mandarin study, so demo video, recruiter README and Playwright test are dropped |
 | D15 | Add Words uses server actions (`generateAction`, `saveAction`); `POST /api/words` is added only with the Chrome extension | Route handlers now | Our own UI calling our own server is what server actions are for (step 0 notes); a route handler is only needed for outside callers |
 | D16 | Meaning/sentence checks A + C: show CC-CEDICT definitions; ground example-sentence pinyin | B: embedding match of English vs definitions; D: Tatoeba sentences; E: second model as judge | Cheap and reuses step 3; B and D can be added if wrong senses or bad sentences show up in daily use |
+| D17 | Audio by text (`GET /api/audio?text=`), native recording only when CC-CEDICT gives the word a single reading; bucket private, bytes streamed by the server | `GET /api/audio/[wordId]`; native whenever the file exists; public bucket URLs | Unsaved suggestions and example sentences have no id; audio-cmn files are named by characters only, so a polyphone (行 xíng/háng) could play the wrong reading; a private bucket keeps the single-user database closed |
 
 ---
 
@@ -288,5 +289,5 @@ Eleven steps (0–10). Steps 0–2 followed the learning loop in `HANDOFF.md`; f
 - [ ] Audio provider after OpenAI's TTS models shut down on Jan 6, 2027 (see D12).
 - [x] *(Step 2: cloud free tier, project `ting`.)* Supabase cloud free tier vs. local Supabase CLI with Docker Desktop.
 - [x] *(Step 4: in `lib/usage.ts`; adjust there.)* Daily caps per AI endpoint: generate 50, tutor 200, TTS 500, episode 3.
-- [ ] Licenses of the `audio-cmn` and HSK list datasets; attribution for CC-CEDICT (CC BY-SA 4.0 per the file header; attribution added to README in step 3).
+- [ ] Licence of the HSK list dataset. *(Done: CC-CEDICT CC BY-SA 4.0 and audio-cmn CC BY-SA, both credited in README.)*
 - [ ] Final app name.

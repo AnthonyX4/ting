@@ -23,7 +23,7 @@ Read `docs/HANDOFF.md` first (status, roadmap, how we work), then `docs/SPEC.md`
 - **All model calls go through the Vercel AI SDK** (`ai` + `@ai-sdk/openai`); models are defined once in `lib/ai.ts`, structured output uses `generateText` + `Output.object` (AI SDK v7), and every AI call first calls `consumeUsage()` from `lib/usage.ts`. Our own UI calls the server through server actions (`app/*/actions.ts`); route handlers only for outside callers. TTS voice: `cedar` on `gpt-4o-mini-tts` (shuts down Jan 6, 2027; see SPEC D12).
 - **The LLM proposes, the dictionary decides:** pinyin comes from CC-CEDICT, never from the model alone. Grounding lives in `lib/dictionary` (pure `grounding.ts` + `pinyin.ts`, database access only in `lookup.ts`); compare pinyin only through `toCanonical()`.
 - **Pure logic gets unit tests** (`*.test.ts` next to the file, Vitest); modules with `import "server-only"` stay thin so they don't need them. Scripts that need the app's server modules run with `tsx --conditions=react-server` (see `package.json`).
-- **Audio is generated once and cached** by a hash of model + voice + instructions + text.
+- **Audio is generated once and cached** by a hash of model + voice + instructions + text: always go through `getAudio()` in `lib/audio/service.ts` (browser: `<PlayButton text>` → `GET /api/audio?text=`). Native audio-cmn recordings only for words with one CC-CEDICT reading.
 
 ## Styling
 - Design tokens from the prototype live in `app/globals.css` (`:root` values, mapped to Tailwind with `@theme`): use `bg-surface`, `text-muted`, `border-line`, `text-accent`, tone colours `text-t1`…`text-t5`, fonts `font-display` / `font-zh`.

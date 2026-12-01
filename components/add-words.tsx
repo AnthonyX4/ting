@@ -3,6 +3,7 @@
 import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { generateAction, saveAction } from "@/app/add/actions";
 import { Pinyin } from "@/components/pinyin";
+import { PlayButton } from "@/components/play-button";
 import type { GenerateResult } from "@/lib/words/generate";
 import { LEVELS, WORD_COUNTS, type Level, type Suggestion } from "@/lib/words/schema";
 import type { SaveResult } from "@/lib/words/store";
@@ -233,7 +234,7 @@ function SuggestionRow({
   const dropped = s.status === "dropped";
   return (
     <div className={`border-t border-line px-[18px] py-3 first:border-t-0 ${dropped ? "opacity-60" : ""}`}>
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-1 md:grid-cols-[auto_13rem_minmax(0,1fr)_auto]">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-1 md:grid-cols-[auto_16rem_minmax(0,1fr)_auto]">
         <input
           type="checkbox"
           checked={checked}
@@ -242,10 +243,13 @@ function SuggestionRow({
           aria-label={`Add ${s.english}`}
           className="size-4 accent-[var(--accent)]"
         />
-        <div className={dropped ? "line-through" : ""}>
-          <Pinyin text={s.pinyin} className="text-xl" />
-          <div lang="zh" className="font-zh text-sm text-muted">
-            {s.hanzi}
+        <div className="flex items-center gap-2.5">
+          {dropped ? <span className="size-8 flex-none" /> : <PlayButton text={s.hanzi} label={s.english} />}
+          <div className={dropped ? "line-through" : ""}>
+            <Pinyin text={s.pinyin} className="text-xl" />
+            <div lang="zh" className="font-zh text-sm text-muted">
+              {s.hanzi}
+            </div>
           </div>
         </div>
         <div className={`col-start-2 md:col-start-auto ${dropped ? "line-through" : ""}`}>
@@ -262,7 +266,7 @@ function SuggestionRow({
         </div>
       </div>
       {s.status === "corrected" && (
-        <p className="mt-1 pl-[30px] text-xs text-muted">
+        <p className="mt-1 pl-[72px] text-xs text-muted">
           The model said <Pinyin text={s.modelPinyin} />; CC-CEDICT reads it as shown.
         </p>
       )}
@@ -273,8 +277,8 @@ function SuggestionRow({
 
 function Example({ example }: { example: Suggestion["example"] }) {
   return (
-    <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 pl-[30px] text-[13px]">
-      <span className="text-muted">e.g.</span>
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 pl-[72px] text-[13px]">
+      <PlayButton text={example.hanzi} label={example.english} size="sm" />
       <Pinyin text={example.pinyin} />
       <span lang="zh" className="font-zh text-muted">
         {example.hanzi}

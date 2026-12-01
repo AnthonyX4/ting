@@ -24,7 +24,7 @@ export async function StudySummaryPanel() {
           <p className="px-2.5 text-sm text-muted">No decks yet. Add words to create one.</p>
         ) : (
           summary.decks.map((deck) => (
-            <div key={deck.id} className="flex justify-between px-2.5 py-1 text-sm">
+            <div key={deck.id} className="flex items-start justify-between gap-2 px-2.5 py-1 text-sm">
               <span>{deck.name}</span>
               <Count value={deck.wordCount} />
             </div>
@@ -56,7 +56,7 @@ function Stat({ label, value }: { label: string; value: number }) {
 
 function Count({ value }: { value: number }) {
   return (
-    <span className="rounded-full border border-line bg-bg px-2 text-xs tabular-nums text-muted">{value}</span>
+    <span className="mt-0.5 shrink-0 rounded-full border border-line bg-bg px-2 text-xs tabular-nums text-muted">{value}</span>
   );
 }
 

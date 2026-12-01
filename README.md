@@ -12,3 +12,5 @@ Work in progress. See `docs/SPEC.md` for the plan.
 
 ## Data
 Dictionary data: [CC-CEDICT](https://cc-cedict.org/wiki/), published by MDBG under the Creative Commons Attribution-ShareAlike 4.0 licence.
+
+Native-speaker word recordings: [audio-cmn](https://github.com/hugolpz/audio-cmn) (HSK words recorded by Yue Tan; project by Hugo Lopez), CC BY-SA. Other audio is generated with OpenAI `gpt-4o-mini-tts`.
