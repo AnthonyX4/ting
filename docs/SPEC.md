@@ -1,6 +1,6 @@
 # Tīng (听): Project Spec
 
-> **Status:** building (steps 0–5 done, step 6 built) · **Last updated:** 2026-12-01 (step 6: review; D18) · **Owner:** Anthony
+> **Status:** building (steps 0–6 done, step 7 built) · **Last updated:** 2026-12-01 (step 7: word bank; D19) · **Owner:** Anthony
 > **Scope:** single-user, runs locally. No sign-in, no public deployment, no Redis (see D9–D11).
 > **Working name:** Tīng (听, "listen"). Rename freely.
 > **Prototype:** clickable UI with sample data: https://claude.ai/artifact/BedCLCKF2aGcFik4HZcSMM
@@ -80,7 +80,7 @@ Design rule that follows from this: **pinyin and audio lead, characters stay sec
 
 ### 4.4 Word bank
 - A table of all saved words: audio, pinyin, English, characters, deck, source (AI-verified / AI-corrected / HSK), status (New / Learning / Review), and next review date.
-- Search by English or pinyin, with or without tone marks.
+- Search by English, characters, or pinyin with or without tone marks (`lib/bank/search.ts` → generated columns `words.pinyin_compact` / `words.pinyin_plain`); filter by deck (`/bank?deck=<id>`, linked from the left nav). Words are **grouped by deck** in collapsible sections (newest deck first), chosen by Anthony 2026-12-01. Each deck can be **renamed or deleted** and each word **deleted** (`lib/bank/manage.ts`, `app/bank/actions.ts`); deletes cascade deck → words → cards → review logs, confirmed inline (second click), and cached audio is kept for reuse.
 
 ### 4.5 Daily listening episode *(week 2)*
 - A dialogue of about 1 minute (6–10 lines), generated mostly from words that are **due today**, plus 1–2 new words.
@@ -281,6 +281,7 @@ Eleven steps (0–10). Steps 0–2 followed the learning loop in `HANDOFF.md`; f
 | D16 | Meaning/sentence checks A + C: show CC-CEDICT definitions; ground example-sentence pinyin | B: embedding match of English vs definitions; D: Tatoeba sentences; E: second model as judge | Cheap and reuses step 3; B and D can be added if wrong senses or bad sentences show up in daily use |
 | D17 | Audio by text (`GET /api/audio?text=`), native recording only when CC-CEDICT gives the word a single reading; bucket private, bytes streamed by the server | `GET /api/audio/[wordId]`; native whenever the file exists; public bucket URLs | Unsaved suggestions and example sentences have no id; audio-cmn files are named by characters only, so a polyphone (行 xíng/háng) could play the wrong reading; a private bucket keeps the single-user database closed |
 | D18 | Review queue: due cards first → up to 20 new cards/day → learning cards due within 20 min; a word's `speak` card starts only after its `listen` card graduates to Review; `ts-fsrs` 5.4.2 with default parameters (90% retention, steps 1m/10m) and fuzz off | `ts-fsrs` 6 (needs Node 24); Anki-style sibling burying; fuzz on | Recognise a word before producing it, and never see both directions back to back; v5 runs on Node 20+; without fuzz the interval on each grade button is exactly what you get |
+| D19 | Word bank search via two generated columns on `words` (`pinyin_compact` = no spaces, `pinyin_plain` = + no tones, ü → v) and one PostgREST `or` filter; search lives in the URL (`?q=`, `?deck=`) | `unaccent` extension; pg_trgm index; client-side filtering | `translate()` is immutable, so a generated column works without extensions; a few hundred rows need no index; URL state makes the server component the single source of the table |
 
 ---
 

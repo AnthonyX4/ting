@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { getStudySummary, type StudySummary } from "@/lib/study-summary";
 
@@ -24,10 +25,14 @@ export async function StudySummaryPanel() {
           <p className="px-2.5 text-sm text-muted">No decks yet. Add words to create one.</p>
         ) : (
           summary.decks.map((deck) => (
-            <div key={deck.id} className="flex items-start justify-between gap-2 px-2.5 py-1 text-sm">
+            <Link
+              key={deck.id}
+              href={`/bank?deck=${deck.id}`}
+              className="flex items-start justify-between gap-2 rounded-lg px-2.5 py-1 text-sm hover:bg-accent-soft hover:text-accent"
+            >
               <span>{deck.name}</span>
               <Count value={deck.wordCount} />
-            </div>
+            </Link>
           ))
         )}
       </div>

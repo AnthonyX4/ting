@@ -1,6 +1,6 @@
 # Handoff: Tīng (Mandarin-by-ear app)
 
-> Last session: 2026-12-01 (step 6 review done and verified; next: step 7 word bank. Tīng is a **personal tool**, not a learning or resume project). Read this first, then `docs/SPEC.md` for full detail.
+> Last session: 2026-12-01 (step 7 word bank built, waiting for Anthony's run. Tīng is a **personal tool**, not a learning or resume project). Read this first, then `docs/SPEC.md` for full detail.
 > Project folder: `C:\2026 Projects\language-learning-app` (is the git repo `github.com/AnthonyX4/ting`; the Next.js app lives at the root; `sandbox/` and `experiments/` are throwaway and git-ignored or excluded).
 
 ## What the project is (one paragraph)
@@ -17,7 +17,7 @@ A desktop-first, **single-user, local-only** Next.js web app for learning Mandar
 - **Audio provider: OpenAI only for now (decided 2026-11-26).** `gpt-4o-mini-tts` (and `tts-1`/`tts-1-hd`) shut down on **Jan 6, 2027**; OpenAI's named replacement `gpt-realtime-2.1-mini` does not support `/v1/audio/speech`. Audio is cached, so generated files survive the shutdown, but new words after that date need another provider. Revisit before Jan 6: the AI SDK's `generateSpeech` also supports Google `gemini-3.8-flash-tts`, so switching is one line in `lib/audio`. Native `audio-cmn` recordings cover most HSK words.
 - **Budget:** $10 of OpenAI credit already bought. Set a monthly spending limit; keys stay server-side only.
 - **Principles:** the LLM proposes, the dictionary decides · generate audio once and cache it by content hash · thin route handlers, logic in `lib/` services · storage hidden behind service interfaces so implementations can be swapped.
-- Full decisions log (D1–D18): SPEC.md §11.
+- Full decisions log (D1–D19): SPEC.md §11.
 
 ## Artifacts
 - `docs/SPEC.md`: full spec (features, architecture, endpoints, draft data model, AI details, costs, prior art, plan, open questions). Also in the claude.ai Project as `claude/SPEC.md`.
@@ -52,7 +52,7 @@ The learning loop (primer → Anthony designs → walkthrough → hands-on → e
 | 4 | Generate + save words *(done)* | Server actions `generateAction` / `saveAction`, Add Words UI, `lib/words`, `lib/usage` daily caps, cards trigger |
 | 5 | Audio *(done)* | `GET /api/audio?text=`: cache → native recording (single-reading words) or TTS → private Storage; `<PlayButton>` |
 | 6 | Review *(done)* | `lib/review` (scheduler, queue rules), `gradeAction`, `<Reviewer>` with keyboard shortcuts, `<Pinyin contours>` |
-| 7 | Word bank | Table with status/next review; search by English or pinyin (with/without tones) |
+| 7 | Word bank *(built)* | `/bank` table, search (English, 汉字, pinyin with/without tones), deck filter |
 | — | **End of week 1** | **A working app Anthony can use daily** |
 | 8 | AI tutor | `POST /api/tutor` streaming, context = card + dictionary entry + known words; "say" blocks |
 | 9 | Daily listening episode | `POST /api/episodes`: due words → dialogue + quiz (structured output) → TTS per line → stored once per day |
@@ -115,9 +115,19 @@ Stretch after v1: Chrome extension (reuses `POST /api/words`) · voice roleplay 
 
 - **Step 6 run + verified (2026-12-01).** Anthony reviewed 10 cards. Verified via the connector: 10 `review_logs` = 10 total reps, 0 double grades; the sibling rule worked (each word's speak card appeared only after its listen card graduated); 点心 (Good) in learning, due ~10 min later; the others (Easy) due in 8 days. Two voices explained: native audio-cmn (female, Yue Tan) for 茶 and 菜单; `cedar` for 要 and 点心 (several readings), the dim sum dishes (not HSK) and all sentences. **Anthony chose to keep the mix** (native when safe, `cedar` otherwise). Fixed: `playAudio` treats `AbortError` (a sound interrupted by a newer one, e.g. Space during autoplay) and `NotAllowedError` (autoplay before any click) as normal, not errors. Firefox had shown "The fetching process for the media resource was aborted…" in red.
 
+- **Step 6 committed (2026-12-01)** as `e9eb4b9`.
+- **Step 7 built (2026-12-01), waiting for Anthony's run.**
+  - Migration `20261201052520_add_word_search_columns.sql`: generated columns `words.pinyin_compact` (lowercase, no spaces) and `words.pinyin_plain` (+ tone marks removed via `translate()`, ü → v). Verified on local Postgres (nǎi chá → nǎichá / naicha, lǜ chá → lvcha, Běi jīng → beijing).
+  - `lib/bank/search.ts` (pure: `searchFilter` builds the PostgREST `or` filter and strips filter-syntax characters; `wordStatus` New/Learning/Review from the two cards; `nextReview` "Due now" / "in 3d"), `lib/bank/words.ts` (server-only `getBankWords(query, deckId)`: words + deck + cards, newest first, limit 500, exact count).
+  - `app/bank/page.tsx` (header + `<BankSearch>` in Suspense; table in Suspense reading `searchParams`; deck filter line with "Show all decks"), `components/bank-search.tsx` (client; 250 ms debounce → `router.replace(?q=)`), left-nav deck names now link to `/bank?deck=<id>` (`components/study-summary.tsx`).
+  - Checked by Claude: `tsc`, `eslint`, `next build` (`/bank` partial prerender), screenshots with stubbed data (all words, "lu" → 绿茶, "chá" → 茶 + 绿茶, deck filter). Not run by Claude: the PostgREST `or` filter against the real API.
+  - Anthony's first look (real data) worked; he asked whether words are grouped by topic and **picked option 2: group by deck**. Now `groupByDeck()` in `lib/bank/search.ts` + `DeckSection` in `app/bank/page.tsx`: one collapsible `<details>` per deck (newest deck first, count, "Only this deck" link), shared fixed column widths, Deck column removed. 106 Vitest tests.
+  - **Delete/rename added (Anthony asked, 2026-12-01):** `lib/bank/manage.ts` (`deleteDeck` returns name + word count, `deleteWord`, `renameDeck` maps unique violation 23505 to "A deck named … already exists"), `app/bank/actions.ts` (Zod-validated server actions + `revalidatePath`), `components/deck-section.tsx` (client: replaces the `<details>` sections; collapse button, Rename inline form, Delete with inline confirmation showing the deck's full word count, per-word Delete → "Delete?" second click). `getBankWords` now also returns every deck with its word count, and empty decks are shown when not searching (so they can still be deleted). Verified on local Postgres: deleting a deck removes its words, cards and review logs only; duplicate name → 23505. Screenshot run with stubs: duplicate rename blocked, rename, word delete, deck delete. 107 Vitest tests.
+  - Verified via the connector: migration `add_word_search_columns` applied; `pinyin_compact` / `pinyin_plain` filled for all 6 words (e.g. 菜单 càidān / caidan).
+
 ## Next action
-1. Anthony commits step 6 (`git add -A`, commit, push).
-2. **Step 7 (word bank):** `/bank` table of all words (play, pinyin, English, characters, deck, source, status, next review) with search by English or pinyin, with or without tone marks. Server component + Postgres search; probably a toneless pinyin column (generated) or normalize in the query.
+1. Anthony checks the searches on `/bank` (`tea`, `cha`, `chá`, `chà` → nothing, `cai dan`, `茶`, `bill`) and the deck sections.
+2. Commit step 7. **End of week 1: the app is usable daily.** Then step 8 (AI tutor).
 
 ## Open questions
 Audio provider after Jan 6, 2027 (OpenAI TTS shutdown) · daily cap values per AI endpoint · licenses for the `audio-cmn` and HSK datasets · final app name.
