@@ -1,6 +1,6 @@
 # Tīng (听): Project Spec
 
-> **Status:** building (steps 0–8 done, step 9 built) · **Last updated:** 2026-12-01 (step 9: listening episode; D21) · **Owner:** Anthony
+> **Status:** building (steps 0–9 done, step 10 in progress) · **Last updated:** 2026-12-01 (episodes per deck; D23) · **Owner:** Anthony
 > **Scope:** single-user, runs locally. No sign-in, no public deployment, no Redis (see D9–D11).
 > **Working name:** Tīng (听, "listen"). Rename freely.
 > **Prototype:** clickable UI with sample data: https://claude.ai/artifact/BedCLCKF2aGcFik4HZcSMM
@@ -84,11 +84,12 @@ Design rule that follows from this: **pinyin and audio lead, characters stay sec
 - Search by English, characters, or pinyin with or without tone marks (`lib/bank/search.ts` → generated columns `words.pinyin_compact` / `words.pinyin_plain`); filter by deck (`/bank?deck=<id>`, linked from the left nav). Words are **grouped by deck** in collapsible sections (newest deck first), chosen by Anthony 2026-12-01. Each deck can be **renamed or deleted** and each word **deleted** (`lib/bank/manage.ts`, `app/bank/actions.ts`); deletes cascade deck → words → cards → review logs, confirmed inline (second click), and cached audio is kept for reuse.
 
 ### 4.5 Daily listening episode
-- A dialogue of 6–10 short lines between two people (each with their own voice), built around today's **focus words**: words due today (up to 8, topped up to 4 with recently studied words) plus up to 2 words not studied yet.
-- Play line by line or all at once (with a short gap, optionally slower); toggles for pinyin, English and characters.
-- Each line shows which focus words it uses; words the model left out are struck through in the word list.
+- One episode **per deck per day** (D23): a dialogue of 6–10 short lines between two people (each with their own voice), set in the deck's topic.
+- **Deck picker** on the Listening page; the default is the deck that needs you most (most due words; if nothing is due, the newest deck you haven't started).
+- **Words:** the deck's due words first, then its new words, then its other studied words (up to 8), plus up to 2 words due in other decks that the model uses only if they fit the scene.
+- **Play all** plays the whole dialogue as one recording (Gemini two-speaker mode, D24), highlighting the line it has probably reached; each line also has its own play button. Toggles for pinyin, English, characters and slower speed. Each line shows which of the words it uses; deck words the model left out are struck through.
 - 2–3 multiple-choice comprehension questions in English, generated together with the dialogue.
-- Made on request ("Make today's episode"), stored per day; "Write a new episode" replaces it (3 a day).
+- Made on request ("Make today's episode"); "Write a new episode" replaces that deck's episode and asks for a different scene than the last one (10 episodes a day in total).
 
 ### 4.6 Stretch goals (after v1)
 - **Chrome extension:** click words in YouTube captions and save them to the word bank through the same `POST /api/words` endpoint.
@@ -173,7 +174,7 @@ Everything runs on the author's machine with `npm run dev`. Supabase is used onl
 | `review_logs` | `id`, `card_id`, `rating` 1–4, `state`, `due`, `stability`, `difficulty`, `scheduled_days`, `learning_steps`, `reviewed_at` | Used for stats and future FSRS parameter tuning |
 | `audio_assets` | `hash` (sha256 of `tts|model|voice|instructions|text` or `native|audio-cmn|text`), `text`, `source` (`tts` / `native`), `storage_path`, `bytes` | Step 5. Index for the private Storage bucket `audio` (mp3 only, 2 MB max); changing model, voice or instructions makes new audio |
 | `cedict_entries` | `id`, `simplified`, `traditional`, `pinyin` (CC-CEDICT's numbered form, e.g. `han4 zi4`), `definitions[]`; unique (`simplified`, `traditional`, `pinyin`) | Step 3. Loaded by `npm run db:import-cedict` (about 125k rows, ~50 MB); the unique index also serves lookups by `simplified`. Re-imports upsert on that natural key, so ids and `words.cedict_id` (FK, `on delete set null`) stay valid |
-| `episodes` | `id`, `day` (unique), `title`, `speakers` / `words` / `lines` / `quiz` (jsonb) | Step 9. One per local day; a new one the same day replaces it. `words` is a snapshot of the focus words |
+| `episodes` | `id`, `day`, `deck_id` (unique together, nulls not distinct), `title`, `speakers` / `words` / `lines` / `quiz` (jsonb) | Step 9; per deck since D23. One per deck per local day; a new one replaces it. `words` is a snapshot of the focus words; deleting a deck deletes its episodes |
 | `tutor_messages` *(not created)* | `id`, `word_id`, `role`, `content` | Not needed: step 8 keeps chats in the page only (D20) |
 | `ai_usage` | `day`, `endpoint` (`generate` / `tutor` / `tts` / `episode`), `count`; primary key (`day`, `endpoint`) | Step 4. Daily caps and usage log; `consume_ai_usage(day, endpoint, limit)` increments in one statement only while under the limit and returns NULL at the cap (execute granted to `service_role` only) |
 
@@ -204,10 +205,10 @@ Everything runs on the author's machine with `npm run dev`. Supabase is used onl
 - Streamed with `streamText` → `toUIMessageStreamResponse`, read in the browser with `useChat`; capped by `lib/usage` (200 messages per day) to guard against bugs such as an effect that calls the tutor in a loop.
 
 ### 8.4 Listening episode
-- **Input:** focus words (`pickFocusWords` in `lib/episodes/select.ts`) + the level from `settings`.
+- **Input:** the deck's name (the topic), its words + up to 2 due words from other decks (`pickEpisodeWords` in `lib/episodes/select.ts`, each marked due / new / studied / extra), the level from `settings`, and the title of the deck's previous episode (so a new one is a different scene).
 - **Model output** (`EpisodeDraft`): `{ title, speakers: { A, B }, lines: [{ speaker, hanzi, english }], quiz: [{ question, options[], answerIndex }] }`. No pinyin and no word ids: the LLM proposes, code decides.
 - **Code adds:** pinyin per line from CC-CEDICT (`sentencePinyin`), the focus words in each line (string search), quiz checks and shuffled options. Lines must be speakable (Chinese, ≤ 60 characters).
-- Stored in `episodes` (one row per local day). Audio per line is warmed after saving with `after()`: speaker A `cedar`, speaker B `marin`, cached like all other audio.
+- Stored in `episodes` (one row per local day and deck). After saving, `after()` warms the audio: first the whole dialogue in one two-speaker request (`getDialogueAudio`, served by `GET /api/episode-audio?deck=&day=`, D24), then each line in its speaker's voice for the per-line buttons. All cached like other audio.
 
 ### 8.5 Cost estimate (OpenAI prices as of Nov 2026)
 | Item | Unit cost | Typical use |
@@ -288,14 +289,19 @@ Eleven steps (0–10). Steps 0–2 followed the learning loop in `HANDOFF.md`; f
 | D19 | Word bank search via two generated columns on `words` (`pinyin_compact` = no spaces, `pinyin_plain` = + no tones, ü → v) and one PostgREST `or` filter; search lives in the URL (`?q=`, `?deck=`) | `unaccent` extension; pg_trgm index; client-side filtering | `translate()` is immutable, so a generated column works without extensions; a few hundred rows need no index; URL state makes the server component the single source of the table |
 | D20 | Tutor marks Mandarin as say blocks `[[zh: 汉字 \| English]]`; pinyin comes from CC-CEDICT via a server action; chat is not stored; the word is shared with the panel through React context and only after reveal | Model writes pinyin; tool calling for each sentence; JSON replies; saving chats | Keeps "the LLM proposes, the dictionary decides" for tutor sentences too; plain tagged text streams naturally and degrades to readable text; a personal tool doesn't need chat history |
 | D21 | Episode made by a server action on request, stored per day; the model writes only characters and English, code adds CC-CEDICT pinyin and finds the focus words in each line; speaker B gets a second voice (`marin`) | `POST /api/episodes` route; generate automatically on page visit; model-supplied `wordIds` and pinyin; one voice | Our own UI, so a server action fits (as in Add words); generating only on click avoids surprise cost; string search can't claim a word that isn't there; two voices make it clear who's speaking |
+| D22 | TTS provider is a setting (`TTS_PROVIDER=google|openai`); Google `gemini-3.8-flash-tts` is the default since the round 2 tone test (Kore clearly better than cedar; Charon is speaker B); needs the paid tier (free: 10 clips a day); cached audio from either provider is reused; WAV stored as is | Move to OpenAI's Realtime API (`gpt-realtime-2.1-mini`, WebSocket, no `/v1/audio/speech`); switch blind; transcode WAV to MP3; regenerate all cached audio | Same AI SDK `generateSpeech` call, so the switch is one setting; Mandarin tones are the product, so they're tested by ear first; keeping old audio costs nothing and avoids re-paying; WAV plays everywhere and stays far under the 2 MB limit |
+| D23 | Episodes per deck: a deck picker (default: most due words, else the newest unstarted deck); the deck's words, due first, plus up to 2 optional due words from other decks; the deck's previous title in the prompt; one per deck per day | Due words from all decks (step 9); deck only, ignoring the schedule | Decks are situations, so one deck makes a coherent scene that's easier to follow by ear; the default deck and the extras keep the review schedule in charge; the previous title stops repeats |
+| D24 | Episode "Play all" = the whole dialogue in one Gemini two-speaker request (voices Kore / Charon, per-turn speaker), highlighting lines by estimated position (line length + pause); per-line buttons keep separate clips; OpenAI falls back to line by line | One request per line (step 9); timestamps per line | Separate requests made the same speaker sound like different people from line to line (Anthony heard "so many different voices"); one request keeps the voices steady and the turn-taking natural. Gemini returns no timestamps, so the highlight is an estimate. Bucket limit raised to 10 MB for the longer WAV |
+| D25 | Decks page (Anki-style: due / new cards per deck, Study → `/review?deck=`); deck study uses the normal FSRS queue filtered to the deck, with the daily new-card limit shared by all decks; every review session opens on a preview: due count only, new words with pinyin, English, audio and example | Practice-only cramming that ignores the schedule; preview with answers for every card | Anthony learns by topic, so studying a deck is natural, and grades should still count (his choice). Showing due cards' answers right before testing them would spoil the test, so only new words are previewed (his choice) |
+| D26 | Practice a deck any time (`/practice?deck=`): every word as a hear → meaning card in shuffled order, Again (back after 3 other words) / Got it (done), round ends when all are done; nothing saved, so the FSRS schedule is untouched. Offered on the Decks page and on a deck's "All caught up" screen | Let Study pull cards forward (review early) | Anthony found it frustrating that a studied deck couldn't be studied again. Reviewing early would teach FSRS wrong intervals; separate practice keeps the schedule honest (Anki's custom study works the same way) |
 
 ---
 
 ## 12. Open questions
 - [x] *(Step 1: yes, `cedar` chosen.)* Is OpenAI's Mandarin voice good enough on tones? Test about 12 words against native recordings before committing (D5).
 - [x] *(Step 1: `cedar`.)* Which OpenAI voice and instruction prompt sound most natural for single words?
-- [ ] Audio provider after OpenAI's TTS models shut down on Jan 6, 2027 (see D12).
+- [x] Audio provider after OpenAI's TTS models shut down on Jan 6, 2027 (see D12). *(Step 10: Google Gemini TTS, voice Kore, chosen by the round 2 tone test; default since 2026-12-01 (D22).)*
 - [x] *(Step 2: cloud free tier, project `ting`.)* Supabase cloud free tier vs. local Supabase CLI with Docker Desktop.
-- [x] *(Step 4: in `lib/usage.ts`; adjust there.)* Daily caps per AI endpoint: generate 50, tutor 200, TTS 500, episode 3.
+- [x] *(Step 4: in `lib/usage.ts`; adjust there.)* Daily caps per AI endpoint: generate 50, tutor 200, TTS 500, episode 10 (was 3 before episodes per deck).
 - [ ] Licence of the HSK list dataset. *(Done: CC-CEDICT CC BY-SA 4.0 and audio-cmn CC BY-SA, both credited in README.)*
 - [ ] Final app name.

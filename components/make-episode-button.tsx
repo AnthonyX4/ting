@@ -4,14 +4,14 @@ import { useState, useTransition } from "react";
 import { createEpisodeAction } from "@/app/listen/actions";
 
 /** Calls the server action; when it finishes, the page re-renders with the new episode. */
-export function MakeEpisodeButton({ label, primary = false }: { label: string; primary?: boolean }) {
+export function MakeEpisodeButton({ deckId, label, primary = false }: { deckId: number; label: string; primary?: boolean }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   function make() {
     setError(null);
     startTransition(async () => {
-      const result = await createEpisodeAction();
+      const result = await createEpisodeAction(deckId);
       if (result) setError(result.error);
     });
   }

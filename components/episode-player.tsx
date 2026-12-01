@@ -3,13 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import { MakeEpisodeButton } from "@/components/make-episode-button";
 import { Pinyin } from "@/components/pinyin";
-import { PlayButton, playAudio, preloadAudio, stopAudio } from "@/components/play-button";
+import { loadAudio, PlayButton, playAudio, playSource, preloadAudio, stopAudio } from "@/components/play-button";
 import { SPEAKER_VOICES, type Episode, type FocusWord } from "@/lib/episodes/schema";
+import { lineAtFraction } from "@/lib/episodes/timing";
 
 /**
  * Today's listening episode: play line by line or all at once, toggle the
  * help (pinyin, English, characters), then answer the quiz.
- * Ported from the prototype's renderListen() and playAll().
+ * "Play all" plays the whole dialogue as one recording (Gemini two-speaker mode,
+ * D24), highlighting the line it has probably reached; if that recording isn't
+ * available (e.g. OpenAI voices) it plays the lines one by one instead.
  */
 
 const GAP_MS = 600; // pause between lines in "Play all"
@@ -17,12 +20,14 @@ const SLOW_RATE = 0.8;
 
 type Help = { pinyin: boolean; english: boolean; hanzi: boolean };
 
-export function EpisodePlayer({ episode }: { episode: Episode }) {
+export function EpisodePlayer({ episode, deckName }: { episode: Episode; deckName: string }) {
   const [help, setHelp] = useState<Help>({ pinyin: true, english: false, hanzi: false });
   const [slow, setSlow] = useState(false);
   const [playing, setPlaying] = useState(-1); // index of the line "Play all" is on, -1 when stopped
+  const [loading, setLoading] = useState(false); // fetching the whole-dialogue recording
   const [error, setError] = useState<string | null>(null);
   const run = useRef(0); // bumped to cancel a running "Play all"
+  const slowRef = useRef(false); // read by "Play all" for each next line, so toggling Slower mid-play applies
 
   const words = new Map(episode.words.map((w) => [w.id, w]));
   const usedIds = new Set(episode.lines.flatMap((l) => l.wordIds));
@@ -49,7 +54,7 @@ export function EpisodePlayer({ episode }: { episode: Episode }) {
     try {
       await playAudio(
         line.hanzi,
-        slow ? SLOW_RATE : 1,
+        slowRef.current ? SLOW_RATE : 1,
         (finished) => {
           if (id !== run.current) return;
           if (finished) setTimeout(() => playFrom(i + 1, id), GAP_MS);
@@ -63,16 +68,42 @@ export function EpisodePlayer({ episode }: { episode: Episode }) {
     }
   }
 
+  /** The whole dialogue as one recording; falls back to line by line if there isn't one. */
+  async function playDialogue(id: number) {
+    if (episode.deckId === null) return playFrom(0, id); // step 9 episodes have no deck
+    const src = `/api/episode-audio?${new URLSearchParams({ deck: String(episode.deckId), day: episode.day })}`;
+    setLoading(true);
+    try {
+      await loadAudio(src); // the first time, the server may need a few seconds to make it
+    } catch {
+      setLoading(false);
+      return playFrom(0, id); // no dialogue recording: play the lines one by one
+    }
+    setLoading(false);
+    if (id !== run.current) return; // stopped while loading
+    setPlaying(0);
+    await playSource(
+      src,
+      slowRef.current ? SLOW_RATE : 1,
+      () => id === run.current && setPlaying(-1),
+      (fraction) => id === run.current && setPlaying(lineAtFraction(episode.lines, fraction)),
+    );
+  }
+
   function togglePlayAll() {
-    if (playing >= 0) {
+    if (playing >= 0 || loading) {
       run.current++;
       stopAudio();
       setPlaying(-1);
+      setLoading(false);
       return;
     }
     setError(null);
     run.current++;
-    playFrom(0, run.current);
+    playDialogue(run.current).catch((e) => {
+      setPlaying(-1);
+      setError(e instanceof Error ? e.message : String(e));
+    });
   }
 
   const toggles: { key: keyof Help; label: string }[] = [
@@ -87,7 +118,7 @@ export function EpisodePlayer({ episode }: { episode: Episode }) {
         <div>
           <h2 className="text-xl">{episode.title}</h2>
           <p className="text-sm text-muted">
-            Today · {episode.lines.length} lines · {episode.speakers.A} and {episode.speakers.B}
+            {deckName} · today · {episode.lines.length} lines · {episode.speakers.A} and {episode.speakers.B}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3.5">
@@ -96,7 +127,7 @@ export function EpisodePlayer({ episode }: { episode: Episode }) {
             onClick={togglePlayAll}
             className="rounded-lg border border-accent bg-accent px-3.5 py-[7px] font-semibold text-on-accent"
           >
-            {playing >= 0 ? "Stop" : "Play all"}
+            {loading ? "Loading…" : playing >= 0 ? "Stop" : "Play all"}
           </button>
           <div className="flex flex-wrap gap-3.5 text-sm">
             {toggles.map(({ key, label }) => (
@@ -110,7 +141,14 @@ export function EpisodePlayer({ episode }: { episode: Episode }) {
               </label>
             ))}
             <label className="flex items-center gap-1.5">
-              <input type="checkbox" checked={slow} onChange={(e) => setSlow(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={slow}
+                onChange={(e) => {
+                  slowRef.current = e.target.checked;
+                  setSlow(e.target.checked);
+                }}
+              />
               Slower
             </label>
           </div>
@@ -166,10 +204,10 @@ export function EpisodePlayer({ episode }: { episode: Episode }) {
         <h3 className="text-[17px]">Words in this episode</h3>
         <div className="flex flex-wrap gap-1.5">
           {episode.words.map((w) => (
-            <WordChip key={w.id} word={w} showEnglish missing={!usedIds.has(w.id)} />
+            <WordChip key={w.id} word={w} showEnglish missing={w.kind !== "extra" && !usedIds.has(w.id)} />
           ))}
         </div>
-        <MakeEpisodeButton label="Write a new episode" />
+        {episode.deckId !== null && <MakeEpisodeButton deckId={episode.deckId} label="Write a new episode" />}
       </div>
     </section>
   );
@@ -220,7 +258,8 @@ function Quiz({ quiz }: { quiz: Episode["quiz"] }) {
 const KIND_STYLES: Record<FocusWord["kind"], string> = {
   due: "border-warn text-warn",
   new: "border-accent text-accent",
-  recent: "border-line text-muted",
+  studied: "border-line text-muted",
+  extra: "border-dashed border-warn text-warn", // due, but from another deck
 };
 
 /** A focus word as a small pill: pinyin (you may not read the characters yet), why it's here. */
@@ -234,7 +273,7 @@ export function WordChip({ word, showEnglish = false, missing = false }: { word:
     >
       {word.pinyin}
       {showEnglish && <span className="text-muted">· {word.english}</span>}
-      <span>· {word.kind}</span>
+      <span>· {word.kind === "extra" ? "due, other deck" : word.kind}</span>
     </span>
   );
 }

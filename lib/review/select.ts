@@ -36,3 +36,15 @@ export function newCardsLeftToday(introducedToday: number): number {
 export function startOfLocalDay(now: Date): Date {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate());
 }
+
+export type DeckCard = CardBrief & { due: string };
+
+/**
+ * A deck's line on the Decks page, Anki-style, in cards (what a study session goes through):
+ *   due  studied cards due now
+ *   new  new cards you could start now (same rules as the queue), within today's shared limit
+ */
+export function deckCounts(cards: readonly DeckCard[], now: Date, newLeftToday: number): { due: number; new: number } {
+  const due = cards.filter((c) => c.state !== STATE_NEW && new Date(c.due) <= now).length;
+  return { due, new: Math.min(newLeftToday, eligibleNewCards(cards).length) };
+}

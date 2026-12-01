@@ -1,5 +1,5 @@
-import { isSpeakable } from "@/lib/audio/keys";
-import type { Episode, EpisodeDraft, EpisodeLine, FocusWord, QuizQuestion } from "./schema";
+import { isSpeakable, type DialogueTurn } from "@/lib/audio/keys";
+import { SPEAKER_VOICES, type Episode, type EpisodeDraft, type EpisodeLine, type FocusWord, type QuizQuestion } from "./schema";
 
 /**
  * Turning the model's draft into a stored episode. Pure, so every rule is testable:
@@ -58,6 +58,7 @@ function shuffle<T>(items: readonly T[], random: () => number): T[] {
 /** `lines` are the speakable lines; `pinyin[i]` is the dictionary pinyin of lines[i]. */
 export function buildEpisode(input: {
   day: string;
+  deckId: number;
   draft: EpisodeDraft;
   lines: EpisodeDraft["lines"];
   pinyin: readonly string[];
@@ -73,10 +74,16 @@ export function buildEpisode(input: {
   }));
   return {
     day: input.day,
+    deckId: input.deckId,
     title: input.draft.title.trim() || "Today's dialogue",
     speakers: { A: input.draft.speakers.A.trim() || "A", B: input.draft.speakers.B.trim() || "B" },
     words: [...input.words],
     lines,
     quiz: cleanQuiz(input.draft.quiz, input.random),
   };
+}
+
+/** The episode as dialogue turns for one two-speaker audio request (D24): A in the main voice, B in the second. */
+export function dialogueTurns(lines: readonly Pick<EpisodeLine, "speaker" | "hanzi">[]): DialogueTurn[] {
+  return lines.map((line) => ({ role: SPEAKER_VOICES[line.speaker], text: line.hanzi }));
 }

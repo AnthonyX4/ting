@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Voice } from "@/lib/audio/keys";
+import type { VoiceRole } from "@/lib/audio/keys";
 
 /**
  * Shapes for the daily listening episode (SPEC 4.5, 8.4):
@@ -10,8 +10,8 @@ import type { Voice } from "@/lib/audio/keys";
 export const SPEAKERS = ["A", "B"] as const;
 export type Speaker = (typeof SPEAKERS)[number];
 
-/** Each speaker has their own TTS voice, so you can hear who is talking. */
-export const SPEAKER_VOICES: Record<Speaker, Voice> = { A: "cedar", B: "marin" };
+/** Each speaker has their own TTS voice, so you can hear who is talking (lib/audio/keys.ts). */
+export const SPEAKER_VOICES: Record<Speaker, VoiceRole> = { A: "main", B: "second" };
 
 // No min/max here: OpenAI's strict structured output ignores them, so limits are applied in code (build.ts).
 export const EpisodeDraft = z.object({
@@ -38,12 +38,13 @@ export const EpisodeDraft = z.object({
 export type EpisodeDraft = z.infer<typeof EpisodeDraft>;
 
 /**
- * Why a word is in today's episode:
- *   due     a review card is due today
- *   recent  studied recently (fills in when few words are due)
- *   new     not studied yet: you meet it in context first
+ * Why a word is in an episode (SPEC D23: episodes are built from one deck):
+ *   due      a word from this deck with a review card due today
+ *   new      a word from this deck you haven't studied yet
+ *   studied  a word from this deck you've studied that isn't due
+ *   extra    due today but from another deck: the model uses it only if it fits the scene
  */
-export const FOCUS_KINDS = ["due", "recent", "new"] as const;
+export const FOCUS_KINDS = ["due", "new", "studied", "extra"] as const;
 export type FocusKind = (typeof FOCUS_KINDS)[number];
 
 export const FocusWord = z.object({
@@ -74,6 +75,7 @@ export type QuizQuestion = z.infer<typeof QuizQuestion>;
 /** A stored episode, as read back from the database (validated, since jsonb has no shape). */
 export const Episode = z.object({
   day: z.string(), // YYYY-MM-DD, local
+  deckId: z.number().int().nullable(), // null: a step 9 episode built from all decks
   title: z.string(),
   speakers: z.object({ A: z.string(), B: z.string() }),
   words: z.array(FocusWord),

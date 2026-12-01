@@ -1,9 +1,10 @@
 import "server-only";
 import { getSupabase } from "@/lib/supabase/server";
+import { mimeType } from "./keys";
 
 /**
- * Where cached audio lives: an index row in audio_assets + an mp3 file in the
- * private Storage bucket "audio" (migration create_audio_cache).
+ * Where cached audio lives: an index row in audio_assets + an mp3 or wav file in
+ * the private Storage bucket "audio" (migrations create_audio_cache, allow_wav_audio).
  */
 
 const BUCKET = "audio";
@@ -32,13 +33,19 @@ export async function readAsset(asset: AudioAsset): Promise<Uint8Array> {
 }
 
 /** Upload the file, then record it. Safe if two requests race: both write the same bytes. */
-export async function saveAsset(hash: string, text: string, source: AudioSource, bytes: Uint8Array): Promise<void> {
+export async function saveAsset(
+  hash: string,
+  text: string,
+  source: AudioSource,
+  bytes: Uint8Array,
+  format: "mp3" | "wav",
+): Promise<void> {
   const supabase = getSupabase();
-  const storagePath = `${source}/${hash}.mp3`;
+  const storagePath = `${source}/${hash}.${format}`;
 
   const upload = await supabase.storage
     .from(BUCKET)
-    .upload(storagePath, bytes, { contentType: "audio/mpeg", upsert: true });
+    .upload(storagePath, bytes, { contentType: mimeType(storagePath), upsert: true });
   if (upload.error) throw new Error(`Couldn't store audio: ${upload.error.message}`);
 
   const insert = await supabase

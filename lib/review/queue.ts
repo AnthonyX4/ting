@@ -2,17 +2,21 @@ import "server-only";
 import { getSupabase } from "@/lib/supabase/server";
 import { gradeCard as schedule, previewIntervals, type CardRow, type GradeValue } from "./scheduler";
 import {
+  deckCounts,
   eligibleNewCards,
   LEARN_AHEAD_MINUTES,
   newCardsLeftToday,
   startOfLocalDay,
   type CardBrief,
+  type DeckCard,
 } from "./select";
 
 /**
  * The review queue: which card to show next, and saving a grade.
  * Order: cards due now (oldest first) → new cards (daily limit) → learning
  * cards due within LEARN_AHEAD_MINUTES → done.
+ * With a deck (Decks page, D25), only that deck's cards count; the daily
+ * new-card limit is shared by all decks.
  */
 
 const CARD_COLUMNS =
@@ -60,43 +64,178 @@ type CardWithWord = CardRow & {
   };
 };
 
-export async function getQueue(now = new Date()): Promise<Queue> {
+/** The ids of a deck's words, or null for "all decks" (no filter). */
+async function deckWordIds(deckId: number | null): Promise<number[] | null> {
+  if (deckId === null) return null;
+  const { data, error } = await getSupabase().from("words").select("id").eq("deck_id", deckId);
+  if (error) throw new Error(`Review queue failed: ${error.message}`);
+  return data.map((w) => w.id);
+}
+
+/** How many more new cards today allows (one limit shared by all decks). */
+async function newLeftToday(now: Date): Promise<number> {
+  const { count, error } = await getSupabase()
+    .from("review_logs")
+    .select("*", { count: "exact", head: true })
+    .eq("state", 0)
+    .gte("reviewed_at", startOfLocalDay(now).toISOString());
+  if (error) throw new Error(`Review queue failed: ${error.message}`);
+  return newCardsLeftToday(count ?? 0);
+}
+
+/** New cards that may be shown now (in order), and how many more new cards today allows. */
+async function newCardsNow(now: Date, wordIds: number[] | null): Promise<{ eligible: CardBrief[]; newLeft: number }> {
+  // New cards + listen cards, to apply the "recognise before producing" rule. Small for one learner.
+  let briefs = getSupabase().from("cards").select("id, word_id, direction, state").or("state.eq.0,direction.eq.listen");
+  if (wordIds) briefs = briefs.in("word_id", wordIds);
+  const [newLeft, cards] = await Promise.all([newLeftToday(now), briefs]);
+  if (cards.error) throw new Error(`Review queue failed: ${cards.error.message}`);
+  return { eligible: newLeft > 0 ? eligibleNewCards(cards.data as CardBrief[]) : [], newLeft };
+}
+
+export async function getQueue(now = new Date(), deckId: number | null = null): Promise<Queue> {
   const supabase = getSupabase();
   const nowIso = now.toISOString();
+  const wordIds = await deckWordIds(deckId);
 
-  const [dueCount, introduced, briefs] = await Promise.all([
-    supabase.from("cards").select("*", { count: "exact", head: true }).gt("state", 0).lte("due", nowIso),
-    supabase
-      .from("review_logs")
-      .select("*", { count: "exact", head: true })
-      .eq("state", 0)
-      .gte("reviewed_at", startOfLocalDay(now).toISOString()),
-    // New cards + listen cards, to apply the "recognise before producing" rule. Small for one learner.
-    supabase.from("cards").select("id, word_id, direction, state").or("state.eq.0,direction.eq.listen"),
-  ]);
-  for (const r of [dueCount, introduced, briefs]) if (r.error) throw new Error(`Review queue failed: ${r.error.message}`);
-
-  const newLeft = newCardsLeftToday(introduced.count ?? 0);
-  const eligibleNew = newLeft > 0 ? eligibleNewCards(briefs.data as CardBrief[]) : [];
+  let dueCount = supabase.from("cards").select("*", { count: "exact", head: true }).gt("state", 0).lte("due", nowIso);
+  if (wordIds) dueCount = dueCount.in("word_id", wordIds);
+  const [due, { eligible: eligibleNew, newLeft }] = await Promise.all([dueCount, newCardsNow(now, wordIds)]);
+  if (due.error) throw new Error(`Review queue failed: ${due.error.message}`);
 
   // 1. the most overdue card that is already being learned or reviewed
-  const dueNow = await supabase.from("cards").select("id").gt("state", 0).lte("due", nowIso).order("due").limit(1);
-  if (dueNow.error) throw new Error(`Review queue failed: ${dueNow.error.message}`);
+  let dueNow = supabase.from("cards").select("id").gt("state", 0).lte("due", nowIso);
+  if (wordIds) dueNow = dueNow.in("word_id", wordIds);
+  const overdue = await dueNow.order("due").limit(1);
+  if (overdue.error) throw new Error(`Review queue failed: ${overdue.error.message}`);
   // 2. otherwise a new card
-  let pickId: number | null = dueNow.data[0]?.id ?? eligibleNew[0]?.id ?? null;
+  let pickId: number | null = overdue.data[0]?.id ?? eligibleNew[0]?.id ?? null;
   // 3. otherwise a learning card due soon (better than waiting 10 minutes)
   if (pickId === null) {
     const aheadIso = new Date(now.getTime() + LEARN_AHEAD_MINUTES * 60_000).toISOString();
-    const soon = await supabase.from("cards").select("id").in("state", [1, 3]).lte("due", aheadIso).order("due").limit(1);
-    if (soon.error) throw new Error(`Review queue failed: ${soon.error.message}`);
-    pickId = soon.data[0]?.id ?? null;
+    let soon = supabase.from("cards").select("id").in("state", [1, 3]).lte("due", aheadIso);
+    if (wordIds) soon = soon.in("word_id", wordIds);
+    const learning = await soon.order("due").limit(1);
+    if (learning.error) throw new Error(`Review queue failed: ${learning.error.message}`);
+    pickId = learning.data[0]?.id ?? null;
   }
 
-  const counts = { due: dueCount.count ?? 0, newLeft: Math.min(newLeft, eligibleNew.length) };
+  const counts = { due: due.count ?? 0, newLeft: Math.min(newLeft, eligibleNew.length) };
   if (pickId === null) {
-    return { card: null, ...counts, nextDue: await nextDueTime(nowIso) };
+    return { card: null, ...counts, nextDue: await nextDueTime(nowIso, wordIds) };
   }
   return { card: await loadCard(pickId, now), ...counts, nextDue: null };
+}
+
+export type PreviewWord = {
+  id: number;
+  hanzi: string;
+  pinyin: string;
+  english: string;
+  exampleHanzi: string | null;
+  examplePinyin: string | null;
+  exampleEnglish: string | null;
+};
+
+export type SessionPreview = {
+  due: number; // cards due now (counts only: the review still tests them)
+  newWords: PreviewWord[]; // words you'll meet for the first time, with their answers
+  newSpeakCards: number; // "English → say it" cards starting today, for words you already know by ear
+};
+
+/**
+ * What a review session holds, shown before it starts (D25): how many cards are due,
+ * and the new words in the order they'll come, so you can hear them first.
+ */
+export async function getSessionPreview(now = new Date(), deckId: number | null = null): Promise<SessionPreview> {
+  const supabase = getSupabase();
+  const wordIds = await deckWordIds(deckId);
+  let dueCount = supabase.from("cards").select("*", { count: "exact", head: true }).gt("state", 0).lte("due", now.toISOString());
+  if (wordIds) dueCount = dueCount.in("word_id", wordIds);
+  const [due, { eligible, newLeft }] = await Promise.all([dueCount, newCardsNow(now, wordIds)]);
+  if (due.error) throw new Error(`Review preview failed: ${due.error.message}`);
+
+  const today = eligible.slice(0, newLeft);
+  const listenWordIds = today.filter((c) => c.direction === "listen").map((c) => c.word_id);
+  let newWords: PreviewWord[] = [];
+  if (listenWordIds.length > 0) {
+    const { data, error } = await supabase
+      .from("words")
+      .select("id, hanzi, pinyin, english, exampleHanzi:example_hanzi, examplePinyin:example_pinyin, exampleEnglish:example_english")
+      .in("id", listenWordIds);
+    if (error) throw new Error(`Review preview failed: ${error.message}`);
+    const byId = new Map(data.map((w) => [w.id, w as PreviewWord]));
+    newWords = listenWordIds.flatMap((id) => byId.get(id) ?? []); // keep the order they'll come in
+  }
+  return { due: due.count ?? 0, newWords, newSpeakCards: today.length - listenWordIds.length };
+}
+
+/** A deck's id and name, or null if there's no such deck. */
+export async function findDeck(deckId: number): Promise<{ id: number; name: string } | null> {
+  const { data, error } = await getSupabase().from("decks").select("id, name").eq("id", deckId).maybeSingle();
+  if (error) throw new Error(`Couldn't load the deck: ${error.message}`);
+  return data;
+}
+
+/** Every word in a deck, shaped like a review card's word, for practice (D26). */
+export async function getPracticeWords(deckId: number): Promise<ReviewCard["word"][]> {
+  const { data, error } = await getSupabase()
+    .from("words")
+    .select(
+      "id, hanzi, pinyin, english, example_hanzi, example_pinyin, example_english, source, decks(name), cedict_entries(definitions)",
+    )
+    .eq("deck_id", deckId)
+    .order("id");
+  if (error) throw new Error(`Couldn't load the deck's words: ${error.message}`);
+  type Row = {
+    id: number;
+    hanzi: string;
+    pinyin: string;
+    english: string;
+    example_hanzi: string | null;
+    example_pinyin: string | null;
+    example_english: string | null;
+    source: string;
+    decks: { name: string } | null;
+    cedict_entries: { definitions: string[] } | null;
+  };
+  return (data as unknown as Row[]).map((w) => ({
+    id: w.id,
+    hanzi: w.hanzi,
+    pinyin: w.pinyin,
+    english: w.english,
+    exampleHanzi: w.example_hanzi,
+    examplePinyin: w.example_pinyin,
+    exampleEnglish: w.example_english,
+    source: w.source,
+    deck: w.decks?.name ?? "",
+    definitions: w.cedict_entries?.definitions.slice(0, 4) ?? [],
+  }));
+}
+
+export type DeckOverview = { id: number; name: string; words: number; due: number; new: number };
+
+/** Every deck with its due and new cards, for the Decks page (D25). */
+export async function getDeckOverview(now = new Date()): Promise<{ decks: DeckOverview[]; newLeft: number }> {
+  const [decks, newLeft] = await Promise.all([
+    getSupabase().from("decks").select("id, name, words(id, cards(id, word_id, direction, state, due))").order("name"),
+    newLeftToday(now),
+  ]);
+  if (decks.error) throw new Error(`Couldn't load your decks: ${decks.error.message}`);
+  type Row = { id: number; name: string; words: { id: number; cards: DeckCard[] }[] };
+  return {
+    newLeft,
+    decks: (decks.data as Row[]).map((deck) => ({
+      id: deck.id,
+      name: deck.name,
+      words: deck.words.length,
+      ...deckCounts(
+        deck.words.flatMap((w) => w.cards),
+        now,
+        newLeft,
+      ),
+    })),
+  };
 }
 
 /** Grade a card and save the review. Returns false if it was already graded (e.g. a double key press). */
@@ -117,14 +256,10 @@ export async function gradeCard(cardId: number, grade: GradeValue, now = new Dat
   return true;
 }
 
-async function nextDueTime(nowIso: string): Promise<string | null> {
-  const { data, error } = await getSupabase()
-    .from("cards")
-    .select("due")
-    .gt("state", 0)
-    .gt("due", nowIso)
-    .order("due")
-    .limit(1);
+async function nextDueTime(nowIso: string, wordIds: number[] | null): Promise<string | null> {
+  let request = getSupabase().from("cards").select("due").gt("state", 0).gt("due", nowIso);
+  if (wordIds) request = request.in("word_id", wordIds);
+  const { data, error } = await request.order("due").limit(1);
   if (error) throw new Error(`Review queue failed: ${error.message}`);
   return data[0]?.due ?? null;
 }

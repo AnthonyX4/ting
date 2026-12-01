@@ -1,37 +1,27 @@
 import "server-only";
+import { matchesProgress, type ProgressCard, type ProgressFilter } from "@/lib/review/progress";
 import { getSupabase } from "@/lib/supabase/server";
 
 export type DeckSummary = { id: number; name: string; wordCount: number };
 
 export type StudySummary = {
   decks: DeckSummary[];
-  due: number; // cards already studied that are due for review now
-  new: number; // cards never studied yet
+  due: number; // words with a card due for review now
+  new: number; // words not started yet (no card studied)
   known: number; // words whose two cards (hear it, say it) are both in the long-term "Review" state
 };
 
-// ts-fsrs card states, as stored in cards.state (see the migration).
-const STATE_NEW = 0;
-const STATE_REVIEW = 2;
+type CardRow = ProgressCard & { word_id: number };
 
-/** Decks and card counts for the left nav. */
+/** Decks and word counts for the left nav. */
 export async function getStudySummary(): Promise<StudySummary> {
   const supabase = getSupabase();
-  const now = new Date().toISOString();
-
-  // `head: true` asks only for the row count, not the rows themselves.
-  const countCards = () => supabase.from("cards").select("*", { count: "exact", head: true });
-
-  const [decks, due, fresh, known] = await Promise.all([
+  const [decks, cards] = await Promise.all([
     supabase.from("decks").select("id, name, words(count)").order("name"),
-    countCards().gt("state", STATE_NEW).lte("due", now),
-    countCards().eq("state", STATE_NEW),
-    supabase.from("cards").select("word_id").eq("state", STATE_REVIEW), // a few hundred rows at most
+    supabase.from("cards").select("word_id, state, due"), // two per word: a few hundred rows at most
   ]);
-
-  for (const result of [decks, due, fresh, known]) {
-    if (result.error) throw new Error(result.error.message);
-  }
+  if (decks.error) throw new Error(decks.error.message);
+  if (cards.error) throw new Error(cards.error.message);
 
   return {
     decks: (decks.data ?? []).map((deck) => ({
@@ -39,19 +29,13 @@ export async function getStudySummary(): Promise<StudySummary> {
       name: deck.name,
       wordCount: deck.words[0]?.count ?? 0,
     })),
-    due: due.count ?? 0,
-    new: fresh.count ?? 0,
-    known: knownWords((known.data ?? []).map((card) => card.word_id)),
+    ...countWords(cards.data ?? [], new Date()),
   };
 }
 
-/** Words that appear twice among the cards in Review: both directions graduated. */
-export function knownWords(reviewCardWordIds: readonly number[]): number {
-  const seen = new Set<number>();
-  let known = 0;
-  for (const id of reviewCardWordIds) {
-    if (seen.has(id)) known++;
-    else seen.add(id);
-  }
-  return known;
+/** Due / New / Known in words (the rules are in lib/review/progress.ts). */
+export function countWords(cards: readonly CardRow[], now: Date): Pick<StudySummary, ProgressFilter> {
+  const byWord = [...Map.groupBy(cards, (card) => card.word_id).values()];
+  const count = (filter: ProgressFilter) => byWord.filter((wordCards) => matchesProgress(wordCards, filter, now)).length;
+  return { due: count("due"), new: count("new"), known: count("known") };
 }

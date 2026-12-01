@@ -1,4 +1,5 @@
 import "server-only";
+import { matchesProgress, type ProgressFilter } from "@/lib/review/progress";
 import { getSupabase } from "@/lib/supabase/server";
 import { nextReview, searchFilter, wordStatus, type CardSummary, type WordStatus } from "./search";
 
@@ -24,8 +25,16 @@ export type BankResult = {
 
 const LIMIT = 500; // plenty for one learner; the search narrows it further
 
-/** Saved words, newest first, optionally searched and filtered to one deck. */
-export async function getBankWords(query: string, deckId: number | null, now = new Date()): Promise<BankResult> {
+/**
+ * Saved words, newest first, optionally searched, filtered to one deck, and filtered
+ * by progress (due / new / known, the same rules as the counts in the left nav).
+ */
+export async function getBankWords(
+  query: string,
+  deckId: number | null,
+  progress: ProgressFilter | null = null,
+  now = new Date(),
+): Promise<BankResult> {
   const supabase = getSupabase();
   let request = supabase
     .from("words")
@@ -54,7 +63,8 @@ export async function getBankWords(query: string, deckId: number | null, now = n
     decks: { id: number; name: string } | null;
     cards: CardSummary[];
   };
-  const words = (data as unknown as Row[]).map((row) => ({
+  const rows = (data as unknown as Row[]).filter((row) => !progress || matchesProgress(row.cards, progress, now));
+  const words = rows.map((row) => ({
     id: row.id,
     hanzi: row.hanzi,
     pinyin: row.pinyin,
@@ -67,7 +77,7 @@ export async function getBankWords(query: string, deckId: number | null, now = n
 
   return {
     words,
-    total: count ?? words.length,
+    total: progress ? words.length : (count ?? words.length), // the database count doesn't know the progress filter
     deckName: deckInfo.find((d) => d.id === deckId)?.name ?? null,
     decks: deckInfo,
   };

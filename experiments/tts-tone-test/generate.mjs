@@ -1,29 +1,46 @@
-// Step 1 experiment: do OpenAI's Mandarin voices get the tones right?
+// TTS tone test: do the AI voices get Mandarin tones right?
+//   Round 1 (step 1, Nov 2026): OpenAI gpt-4o-mini-tts, voices marin and cedar → cedar picked.
+//   Round 2 (step 10, Dec 2026): gpt-4o-mini-tts shuts down Jan 6, 2027, so compare
+//   Google Gemini TTS (voices Kore and Charon) against cedar before switching.
 //
 // What it does:
 //   1. Downloads a native-speaker recording of each word (audio-cmn, free).
-//   2. Asks OpenAI to say each word in each voice (costs a fraction of a cent).
+//   2. Asks each provider to say each word or sentence (a fraction of a cent each).
 //   3. Writes compare.html so you can play them side by side.
 //
 // Run from this folder, on Windows:
 //   npm install
-//   copy .env.example .env.local   (then paste your key into .env.local)
+//   copy .env.example .env.local   (then paste your keys into .env.local)
 //   npm run generate
 //   open compare.html in your browser
 //
-// Running it again only fetches what's missing, so it never pays twice for
-// the same file. That's the same "generate once, cache forever" idea the app uses.
+// Running it again only fetches what's missing, so it never pays twice for the
+// same file. A provider whose key is missing is skipped (its column shows "not run").
+// Google's free tier allows only 3 TTS requests a minute and 10 a day: the script waits
+// out the per-minute limit and stops at the daily one. Billing on (paid tier) removes both.
 
 import { access, mkdir, writeFile } from "node:fs/promises";
 import { generateSpeech } from "ai";
+import { google } from "@ai-sdk/google";
 import { openai } from "@ai-sdk/openai";
 import { WORDS } from "./words.mjs";
 
-const MODEL = "gpt-4o-mini-tts";
-const VOICES = ["marin", "cedar"]; // OpenAI's recommended voices for this model
+// Same instructions as the app (lib/audio/keys.ts), so this tests what the app would do.
 const INSTRUCTIONS =
   "Speak Standard Mandarin Chinese (Putonghua) like a native speaker recording a dictionary entry. " +
   "Say only the given text, clearly and slightly slowly, with careful, accurate tones.";
+
+const GOOGLE_MODEL = "gemini-3.8-flash-tts";
+const GOOGLE_LANGUAGE = "cmn-CN"; // Mandarin (China); retried without it if Google rejects the code
+
+const VOICES = [
+  { id: "marin", label: "OpenAI marin", provider: "openai", voice: "marin", ext: "mp3" },
+  { id: "cedar", label: "OpenAI cedar (app today)", provider: "openai", voice: "cedar", ext: "mp3" },
+  { id: "gemini-kore", label: "Gemini Kore", provider: "google", voice: "Kore", ext: "wav" },
+  { id: "gemini-charon", label: "Gemini Charon", provider: "google", voice: "Charon", ext: "wav" },
+];
+
+const KEYS = { openai: "OPENAI_API_KEY", google: "GOOGLE_GENERATIVE_AI_API_KEY" };
 
 const OUT_DIR = "out";
 const NATIVE_BASE_URL = "https://raw.githubusercontent.com/hugolpz/audio-cmn/master/64k/hsk/";
@@ -59,35 +76,74 @@ async function getNativeAudio(word) {
   }
 }
 
-// AI recording for one word in one voice. Returns the file path, or null on error.
-async function getTtsAudio(word, voice) {
-  const path = `${OUT_DIR}/${word.id}-${voice}.mp3`;
+let googleLanguage = GOOGLE_LANGUAGE;
+let googleStoppedFor = null; // set when the daily quota is used up: skip Google for the rest of the run
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// The AI SDK wraps the last API error in a RetryError; this gets the real one.
+function apiError(error) {
+  return error?.lastError ?? error;
+}
+
+async function speak(word, v) {
+  if (v.provider === "openai") {
+    return generateSpeech({ model: openai.speech("gpt-4o-mini-tts"), text: word.hanzi, voice: v.voice, instructions: INSTRUCTIONS });
+  }
+  const request = { model: google.speech(GOOGLE_MODEL), text: word.hanzi, voice: v.voice, instructions: INSTRUCTIONS, outputFormat: "wav", maxRetries: 0 };
+
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await generateSpeech(googleLanguage ? { ...request, language: googleLanguage } : request);
+    } catch (error) {
+      const { statusCode, message = "" } = apiError(error);
+      if (statusCode === 429 && /per day/i.test(message)) {
+        googleStoppedFor = "the daily Gemini quota is used up (free tier: 10 requests a day)";
+        throw error;
+      }
+      if (statusCode === 429 && attempt <= 3) {
+        // Per-minute limit (free tier: 3 a minute): wait as long as Google asks, then try again.
+        const seconds = Number(message.match(/retry in ([\d.]+)s/)?.[1] ?? 30);
+        console.log(`  (rate limit: waiting ${Math.ceil(seconds)} s)`);
+        await sleep((seconds + 1) * 1000);
+        continue;
+      }
+      if (statusCode === 400 && googleLanguage && /language/i.test(message)) {
+        console.warn(`  Google rejected language "${googleLanguage}" (${message}); trying without it`);
+        googleLanguage = null; // let Gemini detect the language from here on
+        continue;
+      }
+      throw error;
+    }
+  }
+}
+
+// AI recording for one word in one voice. Returns the file path, "skipped", or null on error.
+async function getTtsAudio(word, v) {
+  const path = `${OUT_DIR}/${word.id}-${v.id}.${v.ext}`;
   if (await fileExists(path)) return path; // already paid for: reuse it
+  if (!process.env[KEYS[v.provider]]) return "skipped";
+  if (v.provider === "google" && googleStoppedFor) return null;
 
   try {
-    // The OpenAI key is read from process.env.OPENAI_API_KEY by the provider.
-    // This runs in Node (our "server"), so the key never reaches a browser.
-    const { audio } = await generateSpeech({
-      model: openai.speech(MODEL),
-      text: word.hanzi,
-      voice,
-      instructions: INSTRUCTIONS,
-    });
+    // The providers read their keys from process.env. This runs in Node, so keys never reach a browser.
+    const { audio } = await speak(word, v);
     await writeFile(path, audio.uint8Array);
-    console.log(`  ${voice} ${word.hanzi}: generated`);
+    console.log(`  ${v.id} ${word.hanzi}: generated`);
     return path;
   } catch (error) {
-    console.error(`  ${voice} ${word.hanzi}: failed: ${error.message}`);
+    console.error(`  ${v.id} ${word.hanzi}: failed: ${apiError(error).message ?? error.message}`);
     return null;
   }
 }
 
 function audioCell(path) {
+  if (path === "skipped") return `<td class="none">not run (no key)</td>`;
   return path ? `<td><audio controls preload="none" src="${path}"></audio></td>` : `<td class="none">no recording</td>`;
 }
 
 function buildComparePage(rows) {
-  const header = ["Word", "Listen for", "Native", ...VOICES].map((h) => `<th>${h}</th>`).join("");
+  const header = ["Word", "Listen for", "Native", ...VOICES.map((v) => v.label)].map((h) => `<th>${h}</th>`).join("");
   const body = rows
     .map(({ word, native, voices }) => `
       <tr>
@@ -110,23 +166,25 @@ function buildComparePage(rows) {
   .hanzi { font-size: 1.1rem; color: #6b7a76; }
   .pinyin { font-size: 1.4rem; font-weight: 600; }
   .english { color: #6b7a76; font-size: .9rem; }
-  .listen { max-width: 18rem; font-size: .9rem; }
+  .listen { max-width: 16rem; font-size: .9rem; }
   .none { color: #9aa8a4; font-style: italic; }
-  audio { width: 12rem; }
+  audio { width: 11rem; }
 </style>
 </head>
 <body>
 <h1>TTS tone test</h1>
-<p>Model: <code>${MODEL}</code>. For each word, play the native recording first, then each voice.
-Write your verdicts in <code>RESULTS.md</code>.</p>
+<p>OpenAI <code>gpt-4o-mini-tts</code> (shuts down Jan 6, 2027) vs Google <code>${GOOGLE_MODEL}</code>${
+    googleLanguage ? ` (language <code>${googleLanguage}</code>)` : " (language detected by Gemini)"
+  }.
+For each word, play the native recording first, then each voice. Write your verdicts in <code>RESULTS.md</code>.</p>
 <table><thead><tr>${header}</tr></thead><tbody>${body}</tbody></table>
 </body>
 </html>`;
 }
 
 async function main() {
-  if (!process.env.OPENAI_API_KEY) {
-    console.error("Missing OPENAI_API_KEY. Copy .env.example to .env.local and paste your key.");
+  if (!Object.values(KEYS).some((key) => process.env[key])) {
+    console.error("No API keys found. Copy .env.example to .env.local and paste your keys.");
     process.exit(1);
   }
   await mkdir(OUT_DIR, { recursive: true });
@@ -135,11 +193,12 @@ async function main() {
   for (const word of WORDS) {
     const native = await getNativeAudio(word);
     const voices = [];
-    for (const voice of VOICES) voices.push(await getTtsAudio(word, voice));
+    for (const v of VOICES) voices.push(await getTtsAudio(word, v));
     rows.push({ word, native, voices });
   }
 
   await writeFile("compare.html", buildComparePage(rows));
+  if (googleStoppedFor) console.log(`\nStopped calling Google: ${googleStoppedFor}. Run again later; finished files are kept.`);
   console.log("\nDone. Open compare.html in your browser.");
 }
 

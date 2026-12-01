@@ -10,87 +10,105 @@
   .hanzi { font-size: 1.1rem; color: #6b7a76; }
   .pinyin { font-size: 1.4rem; font-weight: 600; }
   .english { color: #6b7a76; font-size: .9rem; }
-  .listen { max-width: 18rem; font-size: .9rem; }
+  .listen { max-width: 16rem; font-size: .9rem; }
   .none { color: #9aa8a4; font-style: italic; }
-  audio { width: 12rem; }
+  audio { width: 11rem; }
 </style>
 </head>
 <body>
 <h1>TTS tone test</h1>
-<p>Model: <code>gpt-4o-mini-tts</code>. For each word, play the native recording first, then each voice.
-Write your verdicts in <code>RESULTS.md</code>.</p>
-<table><thead><tr><th>Word</th><th>Listen for</th><th>Native</th><th>marin</th><th>cedar</th></tr></thead><tbody>
+<p>OpenAI <code>gpt-4o-mini-tts</code> (shuts down Jan 6, 2027) vs Google <code>gemini-3.8-flash-tts</code> (language <code>cmn-CN</code>).
+For each word, play the native recording first, then each voice. Write your verdicts in <code>RESULTS.md</code>.</p>
+<table><thead><tr><th>Word</th><th>Listen for</th><th>Native</th><th>OpenAI marin</th><th>OpenAI cedar (app today)</th><th>Gemini Kore</th><th>Gemini Charon</th></tr></thead><tbody>
       <tr>
         <td><div class="hanzi">买</div><div class="pinyin">mǎi</div><div class="english">to buy</div></td>
         <td class="listen">Tone 3: dips low. Must sound different from 卖.</td>
         <td><audio controls preload="none" src="out/mai3-native.mp3"></audio></td>
-        <td><audio controls preload="none" src="out/mai3-marin.mp3"></audio></td><td><audio controls preload="none" src="out/mai3-cedar.mp3"></audio></td>
+        <td><audio controls preload="none" src="out/mai3-marin.mp3"></audio></td><td><audio controls preload="none" src="out/mai3-cedar.mp3"></audio></td><td><audio controls preload="none" src="out/mai3-gemini-kore.wav"></audio></td><td><audio controls preload="none" src="out/mai3-gemini-charon.wav"></audio></td>
       </tr>
       <tr>
         <td><div class="hanzi">卖</div><div class="pinyin">mài</div><div class="english">to sell</div></td>
         <td class="listen">Tone 4: sharp fall from high.</td>
         <td><audio controls preload="none" src="out/mai4-native.mp3"></audio></td>
-        <td><audio controls preload="none" src="out/mai4-marin.mp3"></audio></td><td><audio controls preload="none" src="out/mai4-cedar.mp3"></audio></td>
+        <td><audio controls preload="none" src="out/mai4-marin.mp3"></audio></td><td><audio controls preload="none" src="out/mai4-cedar.mp3"></audio></td><td><audio controls preload="none" src="out/mai4-gemini-kore.wav"></audio></td><td><audio controls preload="none" src="out/mai4-gemini-charon.wav"></audio></td>
       </tr>
       <tr>
         <td><div class="hanzi">汤</div><div class="pinyin">tāng</div><div class="english">soup</div></td>
         <td class="listen">Tone 1: high and flat.</td>
         <td><audio controls preload="none" src="out/tang1-native.mp3"></audio></td>
-        <td><audio controls preload="none" src="out/tang1-marin.mp3"></audio></td><td><audio controls preload="none" src="out/tang1-cedar.mp3"></audio></td>
+        <td><audio controls preload="none" src="out/tang1-marin.mp3"></audio></td><td><audio controls preload="none" src="out/tang1-cedar.mp3"></audio></td><td><audio controls preload="none" src="out/tang1-gemini-kore.wav"></audio></td><td><audio controls preload="none" src="out/tang1-gemini-charon.wav"></audio></td>
       </tr>
       <tr>
         <td><div class="hanzi">糖</div><div class="pinyin">táng</div><div class="english">sugar, candy</div></td>
         <td class="listen">Tone 2: rises, like a question.</td>
         <td><audio controls preload="none" src="out/tang2-native.mp3"></audio></td>
-        <td><audio controls preload="none" src="out/tang2-marin.mp3"></audio></td><td><audio controls preload="none" src="out/tang2-cedar.mp3"></audio></td>
+        <td><audio controls preload="none" src="out/tang2-marin.mp3"></audio></td><td><audio controls preload="none" src="out/tang2-cedar.mp3"></audio></td><td><audio controls preload="none" src="out/tang2-gemini-kore.wav"></audio></td><td><audio controls preload="none" src="out/tang2-gemini-charon.wav"></audio></td>
       </tr>
       <tr>
         <td><div class="hanzi">水</div><div class="pinyin">shuǐ</div><div class="english">water</div></td>
         <td class="listen">Tone 3 said alone: full dip then rise.</td>
         <td><audio controls preload="none" src="out/shui3-native.mp3"></audio></td>
-        <td><audio controls preload="none" src="out/shui3-marin.mp3"></audio></td><td><audio controls preload="none" src="out/shui3-cedar.mp3"></audio></td>
+        <td><audio controls preload="none" src="out/shui3-marin.mp3"></audio></td><td><audio controls preload="none" src="out/shui3-cedar.mp3"></audio></td><td><audio controls preload="none" src="out/shui3-gemini-kore.wav"></audio></td><td><audio controls preload="none" src="out/shui3-gemini-charon.wav"></audio></td>
       </tr>
       <tr>
         <td><div class="hanzi">茶</div><div class="pinyin">chá</div><div class="english">tea</div></td>
         <td class="listen">Tone 2: rising.</td>
         <td><audio controls preload="none" src="out/cha2-native.mp3"></audio></td>
-        <td><audio controls preload="none" src="out/cha2-marin.mp3"></audio></td><td><audio controls preload="none" src="out/cha2-cedar.mp3"></audio></td>
+        <td><audio controls preload="none" src="out/cha2-marin.mp3"></audio></td><td><audio controls preload="none" src="out/cha2-cedar.mp3"></audio></td><td><audio controls preload="none" src="out/cha2-gemini-kore.wav"></audio></td><td><audio controls preload="none" src="out/cha2-gemini-charon.wav"></audio></td>
       </tr>
       <tr>
         <td><div class="hanzi">你好</div><div class="pinyin">nǐ hǎo</div><div class="english">hello</div></td>
         <td class="listen">3+3 rule: said ní hǎo (first syllable rises).</td>
         <td class="none">no recording</td>
-        <td><audio controls preload="none" src="out/ni3hao3-marin.mp3"></audio></td><td><audio controls preload="none" src="out/ni3hao3-cedar.mp3"></audio></td>
+        <td><audio controls preload="none" src="out/ni3hao3-marin.mp3"></audio></td><td><audio controls preload="none" src="out/ni3hao3-cedar.mp3"></audio></td><td><audio controls preload="none" src="out/ni3hao3-gemini-kore.wav"></audio></td><td><audio controls preload="none" src="out/ni3hao3-gemini-charon.wav"></audio></td>
       </tr>
       <tr>
         <td><div class="hanzi">不是</div><div class="pinyin">bú shì</div><div class="english">is not</div></td>
         <td class="listen">不 becomes rising (bú) before a tone 4.</td>
         <td><audio controls preload="none" src="out/bu4shi4-native.mp3"></audio></td>
-        <td><audio controls preload="none" src="out/bu4shi4-marin.mp3"></audio></td><td><audio controls preload="none" src="out/bu4shi4-cedar.mp3"></audio></td>
+        <td><audio controls preload="none" src="out/bu4shi4-marin.mp3"></audio></td><td><audio controls preload="none" src="out/bu4shi4-cedar.mp3"></audio></td><td><audio controls preload="none" src="out/bu4shi4-gemini-kore.wav"></audio></td><td><audio controls preload="none" src="out/bu4shi4-gemini-charon.wav"></audio></td>
       </tr>
       <tr>
         <td><div class="hanzi">妈妈</div><div class="pinyin">māma</div><div class="english">mom</div></td>
         <td class="listen">Second ma: short, light, no tone.</td>
         <td><audio controls preload="none" src="out/ma1ma5-native.mp3"></audio></td>
-        <td><audio controls preload="none" src="out/ma1ma5-marin.mp3"></audio></td><td><audio controls preload="none" src="out/ma1ma5-cedar.mp3"></audio></td>
+        <td><audio controls preload="none" src="out/ma1ma5-marin.mp3"></audio></td><td><audio controls preload="none" src="out/ma1ma5-cedar.mp3"></audio></td><td><audio controls preload="none" src="out/ma1ma5-gemini-kore.wav"></audio></td><td><audio controls preload="none" src="out/ma1ma5-gemini-charon.wav"></audio></td>
       </tr>
       <tr>
         <td><div class="hanzi">东西</div><div class="pinyin">dōngxi</div><div class="english">thing, stuff</div></td>
         <td class="listen">Light xi. A tone-1 xī would mean east-west.</td>
         <td><audio controls preload="none" src="out/dong1xi5-native.mp3"></audio></td>
-        <td><audio controls preload="none" src="out/dong1xi5-marin.mp3"></audio></td><td><audio controls preload="none" src="out/dong1xi5-cedar.mp3"></audio></td>
+        <td><audio controls preload="none" src="out/dong1xi5-marin.mp3"></audio></td><td><audio controls preload="none" src="out/dong1xi5-cedar.mp3"></audio></td><td><audio controls preload="none" src="out/dong1xi5-gemini-kore.wav"></audio></td><td><audio controls preload="none" src="out/dong1xi5-gemini-charon.wav"></audio></td>
       </tr>
       <tr>
         <td><div class="hanzi">谢谢</div><div class="pinyin">xièxie</div><div class="english">thank you</div></td>
         <td class="listen">Falling, then a light second xie.</td>
         <td><audio controls preload="none" src="out/xie4xie5-native.mp3"></audio></td>
-        <td><audio controls preload="none" src="out/xie4xie5-marin.mp3"></audio></td><td><audio controls preload="none" src="out/xie4xie5-cedar.mp3"></audio></td>
+        <td><audio controls preload="none" src="out/xie4xie5-marin.mp3"></audio></td><td><audio controls preload="none" src="out/xie4xie5-cedar.mp3"></audio></td><td><audio controls preload="none" src="out/xie4xie5-gemini-kore.wav"></audio></td><td><audio controls preload="none" src="out/xie4xie5-gemini-charon.wav"></audio></td>
       </tr>
       <tr>
         <td><div class="hanzi">喜欢</div><div class="pinyin">xǐhuan</div><div class="english">to like</div></td>
         <td class="listen">Low xǐ, then a light huan.</td>
         <td><audio controls preload="none" src="out/xi3huan5-native.mp3"></audio></td>
-        <td><audio controls preload="none" src="out/xi3huan5-marin.mp3"></audio></td><td><audio controls preload="none" src="out/xi3huan5-cedar.mp3"></audio></td>
+        <td><audio controls preload="none" src="out/xi3huan5-marin.mp3"></audio></td><td><audio controls preload="none" src="out/xi3huan5-cedar.mp3"></audio></td><td><audio controls preload="none" src="out/xi3huan5-gemini-kore.wav"></audio></td><td><audio controls preload="none" src="out/xi3huan5-gemini-charon.wav"></audio></td>
+      </tr>
+      <tr>
+        <td><div class="hanzi">您要点心吗？</div><div class="pinyin">nín yào diǎnxin ma?</div><div class="english">Would you like dim sum?</div></td>
+        <td class="listen">Light xin; a question, but 吗 carries it (no big rise).</td>
+        <td class="none">no recording</td>
+        <td><audio controls preload="none" src="out/s-dianxin-marin.mp3"></audio></td><td><audio controls preload="none" src="out/s-dianxin-cedar.mp3"></audio></td><td><audio controls preload="none" src="out/s-dianxin-gemini-kore.wav"></audio></td><td><audio controls preload="none" src="out/s-dianxin-gemini-charon.wav"></audio></td>
+      </tr>
+      <tr>
+        <td><div class="hanzi">服务员，我们买单！</div><div class="pinyin">fúwùyuán, wǒmen mǎidān!</div><div class="english">Waiter, the bill please!</div></td>
+        <td class="listen">mǎi before dān: low, then high and flat.</td>
+        <td class="none">no recording</td>
+        <td><audio controls preload="none" src="out/s-maidan-marin.mp3"></audio></td><td><audio controls preload="none" src="out/s-maidan-cedar.mp3"></audio></td><td><audio controls preload="none" src="out/s-maidan-gemini-kore.wav"></audio></td><td><audio controls preload="none" src="out/s-maidan-gemini-charon.wav"></audio></td>
+      </tr>
+      <tr>
+        <td><div class="hanzi">我要一壶茶。</div><div class="pinyin">wǒ yào yì hú chá.</div><div class="english">I'd like a pot of tea.</div></td>
+        <td class="listen">一 before a tone 2 is said yì (falling).</td>
+        <td class="none">no recording</td>
+        <td><audio controls preload="none" src="out/s-yihu-marin.mp3"></audio></td><td><audio controls preload="none" src="out/s-yihu-cedar.mp3"></audio></td><td><audio controls preload="none" src="out/s-yihu-gemini-kore.wav"></audio></td><td><audio controls preload="none" src="out/s-yihu-gemini-charon.wav"></audio></td>
       </tr></tbody></table>
 </body>
 </html>

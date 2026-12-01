@@ -15,6 +15,7 @@
     "dict:try": "tsx --conditions=react-server --env-file=.env.local scripts/try-grounding.ts"
   },
   "dependencies": {
+    "@ai-sdk/google": "4.0.129",
     "@ai-sdk/openai": "4.0.126",
     "@ai-sdk/react": "4.0.191",
     "@supabase/supabase-js": "2.119.2",

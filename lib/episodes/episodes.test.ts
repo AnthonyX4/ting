@@ -1,68 +1,87 @@
 import { describe, expect, it } from "vitest";
-import { buildEpisode, cleanQuiz, speakableLines, wordsInLine } from "./build";
+import { buildEpisode, cleanQuiz, dialogueTurns, speakableLines, wordsInLine } from "./build";
 import { buildEpisodePrompt } from "./prompt";
 import type { EpisodeDraft, FocusWord } from "./schema";
-import { endOfLocalDay, MAX_DUE, pickFocusWords, type WordWithCards } from "./select";
+import { lineAtFraction } from "./timing";
+import { deckChoices, defaultDeck, endOfLocalDay, MAX_DECK_WORDS, pickEpisodeWords, type WordWithCards } from "./select";
 
 const now = new Date(2026, 11, 1, 9, 0); // Dec 1, 9:00 local
 const endOfToday = endOfLocalDay(now);
+const DUE = "2026-12-01T12:00:00"; // due today
+const LATER = "2026-12-20T00:00:00"; // studied, not due
 
-function word(id: number, hanzi: string, cards: Partial<WordWithCards["cards"][number]>[]): WordWithCards {
+function word(id: number, deck_id: number, hanzi: string, cards: Partial<WordWithCards["cards"][number]>[]): WordWithCards {
   return {
     id,
+    deck_id,
     hanzi,
     pinyin: "x",
     english: hanzi,
-    cards: cards.map((c) => ({ direction: "listen", state: 2, due: "2026-12-01T12:00:00", last_review: null, ...c })),
+    cards: cards.map((c) => ({ direction: "listen", state: 2, due: DUE, last_review: null, ...c })),
   };
 }
 
-describe("pickFocusWords", () => {
-  it("takes due words (most overdue first), then new words in the order they were added", () => {
-    const words = [
-      word(1, "茶", [{ due: "2026-12-01T20:00:00" }]),
-      word(2, "菜单", [{ due: "2026-11-28T08:00:00" }]),
-      word(3, "点心", [{ state: 0 }]),
-      word(4, "买单", [{ state: 0 }]),
-      word(5, "饺子", [{ state: 0 }]),
-    ];
-    const picked = pickFocusWords(words, endOfToday);
-    expect(picked.map((w) => `${w.hanzi}:${w.kind}`)).toEqual(["菜单:due", "茶:due", "点心:new", "买单:new"]);
+// Deck 1 Dim Sum (studied), deck 2 Bubble tea (new), deck 3 Groceries (new, newest)
+const dimSum = [
+  word(1, 1, "点心", [{ due: LATER }]),
+  word(2, 1, "菜单", [{ due: "2026-11-28T08:00:00" }]), // overdue
+  word(3, 1, "买单", [{ due: DUE }]),
+  word(4, 1, "茶", [{ due: LATER }, { direction: "speak", state: 0 }]),
+];
+const bubbleTea = [word(5, 2, "奶茶", [{ state: 0 }]), word(6, 2, "珍珠", [{ state: 0 }])];
+const groceries = [word(7, 3, "苹果", [{ state: 0 }]), word(8, 3, "香蕉", [{ state: 0 }])];
+const decks = [
+  { id: 1, name: "Dim Sum" },
+  { id: 2, name: "Bubble tea" },
+  { id: 3, name: "Groceries" },
+  { id: 4, name: "Empty" },
+];
+
+describe("deckChoices / defaultDeck", () => {
+  it("counts each deck's due and new words, and leaves out empty decks", () => {
+    const choices = deckChoices(decks, [...dimSum, ...bubbleTea, ...groceries], endOfToday);
+    expect(choices.map((d) => [d.name, d.words, d.due, d.fresh])).toEqual([
+      ["Dim Sum", 4, 2, 0],
+      ["Bubble tea", 2, 0, 2],
+      ["Groceries", 2, 0, 2],
+    ]);
   });
 
-  it("tops up with recently studied words when few are due", () => {
-    const words = [
-      word(1, "茶", [{ due: "2026-12-01T20:00:00" }]),
-      word(2, "菜单", [{ due: "2026-12-09T08:00:00", last_review: "2026-11-30T10:00:00" }]),
-      word(3, "点心", [{ due: "2026-12-09T08:00:00", last_review: "2026-11-29T10:00:00" }]),
-      word(4, "要", [{ due: "2026-12-09T08:00:00", last_review: "2026-12-01T08:00:00" }]),
-      word(5, "包", [{ due: "2026-12-09T08:00:00", last_review: "2026-11-01T08:00:00" }]),
-    ];
-    const picked = pickFocusWords(words, endOfToday);
-    expect(picked.map((w) => `${w.hanzi}:${w.kind}`)).toEqual(["茶:due", "要:recent", "菜单:recent", "点心:recent"]);
+  it("defaults to the deck with the most due words", () => {
+    expect(defaultDeck(deckChoices(decks, [...dimSum, ...bubbleTea, ...groceries], endOfToday))?.name).toBe("Dim Sum");
   });
 
-  it("counts a word as due when either card is due, and ignores cards not started", () => {
-    const words = [word(1, "茶", [{ due: "2026-12-20T00:00:00" }, { direction: "speak", due: "2026-12-01T10:00:00" }])];
-    expect(pickFocusWords(words, endOfToday)[0].kind).toBe("due");
-    const unstarted = [word(2, "菜单", [{ due: "2026-12-20T00:00:00" }, { direction: "speak", state: 0, due: "2026-11-01T00:00:00" }])];
-    expect(pickFocusWords(unstarted, endOfToday)[0].kind).toBe("recent");
+  it("with nothing due, defaults to the newest deck you haven't started", () => {
+    const notDue = dimSum.map((w) => ({ ...w, cards: w.cards.map((c) => ({ ...c, due: LATER })) }));
+    expect(defaultDeck(deckChoices(decks, [...notDue, ...bubbleTea, ...groceries], endOfToday))?.name).toBe("Groceries");
   });
 
-  it(`caps due words at ${MAX_DUE}`, () => {
-    const words = Array.from({ length: 12 }, (_, i) => word(i + 1, `字${i}`, [{ due: "2026-11-30T00:00:00" }]));
-    expect(pickFocusWords(words, endOfToday)).toHaveLength(MAX_DUE);
+  it("has no default without words", () => {
+    expect(defaultDeck(deckChoices(decks, [], endOfToday))).toBeNull();
+  });
+});
+
+describe("pickEpisodeWords", () => {
+  it("takes the deck's due words (most overdue first), then new, then studied; plus due words from other decks as extras", () => {
+    const picked = pickEpisodeWords(2, [...dimSum, ...bubbleTea, ...groceries], endOfToday);
+    expect(picked.map((w) => `${w.hanzi}:${w.kind}`)).toEqual(["奶茶:new", "珍珠:new", "菜单:extra", "买单:extra"]);
   });
 
-  it("returns nothing when there are no words", () => {
-    expect(pickFocusWords([], endOfToday)).toEqual([]);
+  it("orders a studied deck's words due → studied", () => {
+    const picked = pickEpisodeWords(1, dimSum, endOfToday);
+    expect(picked.map((w) => `${w.hanzi}:${w.kind}`)).toEqual(["菜单:due", "买单:due", "点心:studied", "茶:studied"]);
+  });
+
+  it(`caps a deck's words at ${MAX_DECK_WORDS}`, () => {
+    const big = Array.from({ length: 12 }, (_, i) => word(i + 1, 1, `字${i}`, [{ state: 0 }]));
+    expect(pickEpisodeWords(1, big, endOfToday)).toHaveLength(MAX_DECK_WORDS);
   });
 });
 
 const focus: FocusWord[] = [
   { id: 1, hanzi: "点心", pinyin: "diǎn xin", english: "dim sum", kind: "due" },
   { id: 2, hanzi: "买单", pinyin: "mǎi dān", english: "pay the bill", kind: "new" },
-  { id: 3, hanzi: "茶", pinyin: "chá", english: "tea", kind: "recent" },
+  { id: 3, hanzi: "茶", pinyin: "chá", english: "tea", kind: "studied" },
 ];
 
 const draft: EpisodeDraft = {
@@ -102,6 +121,7 @@ describe("building an episode", () => {
     const lines = speakableLines(draft);
     const episode = buildEpisode({
       day: "2026-12-01",
+      deckId: 1,
       draft,
       lines,
       pinyin: ["nǐ hǎo yào hē chá ma", "yào wǒ hái xiǎng chī diǎn xin", "fú wù yuán mǎi dān"],
@@ -109,6 +129,7 @@ describe("building an episode", () => {
       random: () => 0.5,
     });
     expect(episode.title).toBe("Lunch at the tea house");
+    expect(episode.deckId).toBe(1);
     expect(episode.speakers).toEqual({ A: "Waiter", B: "You" });
     expect(episode.lines.map((l) => [l.speaker, l.pinyin, l.wordIds])).toEqual([
       ["A", "nǐ hǎo yào hē chá ma", [3]],
@@ -119,10 +140,36 @@ describe("building an episode", () => {
 });
 
 describe("buildEpisodePrompt", () => {
-  it("lists the level and each focus word with why it's there", () => {
-    const prompt = buildEpisodePrompt(focus, "hsk1-2");
+  it("gives the level, the deck as the topic and each word with why it's there", () => {
+    const prompt = buildEpisodePrompt({ deckName: "Dim Sum", words: focus, level: "hsk1-2", previousTitle: null });
     expect(prompt).toContain("Beginner (HSK 1–2)");
+    expect(prompt).toContain("Deck (topic): Dim Sum");
     expect(prompt).toContain("- 点心 (diǎn xin): dim sum [due]");
     expect(prompt).toContain("- 买单 (mǎi dān): pay the bill [new]");
+    expect(prompt).not.toContain("previous episode");
+  });
+
+  it("asks for a different scene than the deck's previous episode", () => {
+    const prompt = buildEpisodePrompt({ deckName: "Dim Sum", words: focus, level: "hsk1-2", previousTitle: "Ordering Dim Sum" });
+    expect(prompt).toContain('The previous episode for this deck was "Ordering Dim Sum": choose a different situation');
+  });
+});
+
+describe("whole-dialogue audio", () => {
+  it("turns lines into dialogue turns: A in the main voice, B in the second", () => {
+    expect(dialogueTurns([{ speaker: "A", hanzi: "你好！" }, { speaker: "B", hanzi: "你好。" }])).toEqual([
+      { role: "main", text: "你好！" },
+      { role: "second", text: "你好。" },
+    ]);
+  });
+
+  it("estimates the playing line from how far the audio has got, by line length", () => {
+    // weights: 2+3 = 5 and 7+3 = 10, so the first line is the first third
+    const lines = [{ hanzi: "你好" }, { hanzi: "我要一杯奶茶" + "。" }];
+    expect(lineAtFraction(lines, 0)).toBe(0);
+    expect(lineAtFraction(lines, 0.3)).toBe(0);
+    expect(lineAtFraction(lines, 0.4)).toBe(1);
+    expect(lineAtFraction(lines, 1)).toBe(1);
+    expect(lineAtFraction([], 0.5)).toBe(-1);
   });
 });

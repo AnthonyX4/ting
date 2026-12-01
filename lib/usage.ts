@@ -10,7 +10,7 @@ export const DAILY_LIMITS = {
   generate: 50,
   tutor: 200,
   tts: 500,
-  episode: 3,
+  episode: 10, // one per deck per day, plus a few rewrites
 } as const;
 
 export type AiEndpoint = keyof typeof DAILY_LIMITS;

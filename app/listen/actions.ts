@@ -6,12 +6,13 @@ import { createEpisode, NoWordsError, warmEpisodeAudio } from "@/lib/episodes/ge
 import { UsageLimitError } from "@/lib/usage";
 
 /**
- * Write today's episode, or replace it with a new one (3 a day, lib/usage).
+ * Write today's episode for a deck, or replace it with a new one (10 a day, lib/usage).
  * Returns an error message, or null when done; the page then re-renders with the episode.
  */
-export async function createEpisodeAction(): Promise<{ error: string } | null> {
+export async function createEpisodeAction(deckId: number): Promise<{ error: string } | null> {
+  if (!Number.isInteger(deckId)) return { error: "Pick a deck first." };
   try {
-    const episode = await createEpisode();
+    const episode = await createEpisode(deckId);
     revalidatePath("/listen");
     // After the response: make each line's audio so "Play all" doesn't wait. Failures are only logged.
     after(() => warmEpisodeAudio(episode));

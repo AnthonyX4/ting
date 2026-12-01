@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { NavLinks } from "@/components/nav-links";
 import { StudySummaryPanel, StudySummarySkeleton } from "@/components/study-summary";
@@ -6,12 +7,13 @@ import { StudySummaryPanel, StudySummarySkeleton } from "@/components/study-summ
 export function AppNav() {
   return (
     <nav aria-label="Main" className="flex flex-col gap-[22px] border-r border-line bg-surface px-3.5 py-5">
-      <div className="flex items-baseline gap-2 px-2">
+      {/* The logo goes home: "/" opens the review screen, where each day starts. */}
+      <Link href="/" aria-label="Tīng: go to Review" className="flex items-baseline gap-2 rounded-lg px-2 hover:opacity-80">
         <span lang="zh" className="font-zh text-[26px] text-accent">
           听
         </span>
         <span className="font-display text-xl font-bold">Tīng</span>
-      </div>
+      </Link>
 
       <NavLinks />
 

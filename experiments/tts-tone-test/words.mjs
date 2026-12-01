@@ -1,4 +1,4 @@
-// The 12 test words. Each one checks a specific thing about tones.
+// The test words. Each one checks a specific thing about tones.
 // `id` is used for file names (plain ASCII, safe on every OS).
 // `native: false` means audio-cmn has no recording for this word.
 
@@ -22,4 +22,9 @@ export const WORDS = [
   { id: "dong1xi5", hanzi: "东西", pinyin: "dōngxi", english: "thing, stuff", listenFor: "Light xi. A tone-1 xī would mean east-west." },
   { id: "xie4xie5", hanzi: "谢谢", pinyin: "xièxie", english: "thank you", listenFor: "Falling, then a light second xie." },
   { id: "xi3huan5", hanzi: "喜欢", pinyin: "xǐhuan", english: "to like", listenFor: "Low xǐ, then a light huan." },
+
+  // Round 2 (step 10): sentences, like the example sentences and listening-episode lines.
+  { id: "s-dianxin", hanzi: "您要点心吗？", pinyin: "nín yào diǎnxin ma?", english: "Would you like dim sum?", listenFor: "Light xin; a question, but 吗 carries it (no big rise).", native: false },
+  { id: "s-maidan", hanzi: "服务员，我们买单！", pinyin: "fúwùyuán, wǒmen mǎidān!", english: "Waiter, the bill please!", listenFor: "mǎi before dān: low, then high and flat.", native: false },
+  { id: "s-yihu", hanzi: "我要一壶茶。", pinyin: "wǒ yào yì hú chá.", english: "I'd like a pot of tea.", listenFor: "一 before a tone 2 is said yì (falling).", native: false },
 ];

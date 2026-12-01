@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { connection } from "next/server";
+import type { ProgressFilter } from "@/lib/review/progress";
 import { getStudySummary, type StudySummary } from "@/lib/study-summary";
 
 /**
- * Decks and Due/New/Known stats, read from the database on every request.
+ * Decks and Due/New/Known word counts, read from the database on every request.
  * The layout wraps this in <Suspense>, so the rest of the page renders
  * immediately and this part streams in when the query finishes.
  */
@@ -37,9 +38,9 @@ export async function StudySummaryPanel() {
         )}
       </div>
       <div className="grid grid-cols-3 gap-1.5 px-1">
-        <Stat label="Due" value={summary.due} hint="Cards due for review now (each word has a hear card and a say card)" />
-        <Stat label="New" value={summary.new} hint="Cards you haven't studied yet" />
-        <Stat label="Known" value={summary.known} hint="Words you can both hear and say: both cards in long-term review" />
+        <Stat filter="due" label="Due" value={summary.due} hint="Words with a card due for review now (each word has a hear card and a say card)" />
+        <Stat filter="new" label="New" value={summary.new} hint="Words you haven't started yet" />
+        <Stat filter="known" label="Known" value={summary.known} hint="Words you can both hear and say: both cards in long-term review" />
       </div>
     </>
   );
@@ -50,12 +51,17 @@ export function StudySummarySkeleton() {
   return <p className="px-2.5 text-sm text-muted">Loading decks…</p>;
 }
 
-function Stat({ label, value, hint }: { label: string; value: number; hint: string }) {
+/** A count that opens the word bank showing exactly those words. */
+function Stat({ filter, label, value, hint }: { filter: ProgressFilter; label: string; value: number; hint: string }) {
   return (
-    <div title={hint} className="rounded-lg border border-line px-1 py-1.5 text-center">
+    <Link
+      href={`/bank?status=${filter}`}
+      title={`${hint}. Click to see them.`}
+      className="rounded-lg border border-line px-1 py-1.5 text-center hover:border-accent hover:text-accent"
+    >
       <b className="block font-display text-xl tabular-nums">{value}</b>
       <span className="text-[11px] text-muted">{label}</span>
-    </div>
+    </Link>
   );
 }
 

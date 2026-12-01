@@ -2,11 +2,12 @@
   "name": "tts-tone-test",
   "private": true,
   "type": "module",
-  "description": "Step 1 experiment: do OpenAI's Mandarin voices get the tones right?",
+  "description": "Do AI voices get Mandarin tones right? Round 1: OpenAI voices (step 1). Round 2: Google Gemini TTS (step 10).",
   "scripts": {
     "generate": "node --env-file=.env.local generate.mjs"
   },
   "dependencies": {
+    "@ai-sdk/google": "4.0.129",
     "@ai-sdk/openai": "^4.0.125",
     "ai": "^7.0.183"
   }
