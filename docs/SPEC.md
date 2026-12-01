@@ -1,6 +1,6 @@
 # Tīng (听): Project Spec
 
-> **Status:** building (steps 0–4 done, step 5 built) · **Last updated:** 2026-12-01 (step 5: audio; D17) · **Owner:** Anthony
+> **Status:** building (steps 0–5 done, step 6 built) · **Last updated:** 2026-12-01 (step 6: review; D18) · **Owner:** Anthony
 > **Scope:** single-user, runs locally. No sign-in, no public deployment, no Redis (see D9–D11).
 > **Working name:** Tīng (听, "listen"). Rename freely.
 > **Prototype:** clickable UI with sample data: https://claude.ai/artifact/BedCLCKF2aGcFik4HZcSMM
@@ -121,7 +121,7 @@ Everything runs on the author's machine with `npm run dev`. Supabase is used onl
 | Add words | server action `generateAction` (`app/add/actions.ts`) | usage limit → AI SDK `generateText` + `Output.object` (Zod schema) → `gpt-6-luna` → CC-CEDICT check of each word and example sentence → return suggestions | Structured output + grounding |
 | Save words | server action `saveAction`; `POST /api/words` added with the extension (stretch) | validate → find/create deck → insert words (duplicates skipped) → trigger creates listen + speak cards | Plain CRUD |
 | Audio | `GET /api/audio?text=…` (`app/api/audio/route.ts` → `lib/audio/service.ts`) | cache lookup (`audio_assets`) → native `audio-cmn` recording if the word has one CC-CEDICT reading, else `gpt-4o-mini-tts` (`cedar`, counts against the `tts` cap) → Storage → stream mp3 bytes; also warmed in the background after saving words (`after()` in `saveAction`) | Generate once, cache forever |
-| Review | server action `gradeCard()` | `ts-fsrs` → update card → insert review log | No AI |
+| Review | `/review` page (`getQueue()` in `lib/review/queue.ts`) + server action `gradeAction` | `ts-fsrs` (`lib/review/scheduler.ts`) → update card (guarded by `reps`) → insert review log → return the next card | No AI |
 | Tutor | `POST /api/tutor` (streaming) | usage limit → build context (card, dictionary entry, known words) → AI SDK `streamText` | Context-aware chat (small RAG) |
 | Listening | `POST /api/episodes` | due words from FSRS → structured output (dialogue + quiz) → TTS per line → cache | Generated content |
 
@@ -280,6 +280,7 @@ Eleven steps (0–10). Steps 0–2 followed the learning loop in `HANDOFF.md`; f
 | D15 | Add Words uses server actions (`generateAction`, `saveAction`); `POST /api/words` is added only with the Chrome extension | Route handlers now | Our own UI calling our own server is what server actions are for (step 0 notes); a route handler is only needed for outside callers |
 | D16 | Meaning/sentence checks A + C: show CC-CEDICT definitions; ground example-sentence pinyin | B: embedding match of English vs definitions; D: Tatoeba sentences; E: second model as judge | Cheap and reuses step 3; B and D can be added if wrong senses or bad sentences show up in daily use |
 | D17 | Audio by text (`GET /api/audio?text=`), native recording only when CC-CEDICT gives the word a single reading; bucket private, bytes streamed by the server | `GET /api/audio/[wordId]`; native whenever the file exists; public bucket URLs | Unsaved suggestions and example sentences have no id; audio-cmn files are named by characters only, so a polyphone (行 xíng/háng) could play the wrong reading; a private bucket keeps the single-user database closed |
+| D18 | Review queue: due cards first → up to 20 new cards/day → learning cards due within 20 min; a word's `speak` card starts only after its `listen` card graduates to Review; `ts-fsrs` 5.4.2 with default parameters (90% retention, steps 1m/10m) and fuzz off | `ts-fsrs` 6 (needs Node 24); Anki-style sibling burying; fuzz on | Recognise a word before producing it, and never see both directions back to back; v5 runs on Node 20+; without fuzz the interval on each grade button is exactly what you get |
 
 ---
 

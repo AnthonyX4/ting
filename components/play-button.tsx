@@ -3,15 +3,14 @@
 import { useState } from "react";
 
 /**
- * Round play button for a word or sentence. Fetches GET /api/audio?text=…,
- * which serves cached audio or makes it once. Ported from the prototype's playBtn().
- *
- * Fetching (instead of <audio src>) lets us show the server's error message,
- * e.g. the daily TTS cap. Each text is fetched once per page visit.
+ * Audio playback in the browser. GET /api/audio?text=… serves cached audio
+ * or makes it once. Fetching (instead of <audio src>) lets us show the
+ * server's error message, e.g. the daily TTS cap. Each text is fetched once
+ * per page visit, and only one sound plays at a time.
  */
 
 const audioUrls = new Map<string, Promise<string>>(); // text → object URL of the mp3
-let current: HTMLAudioElement | null = null; // one sound at a time
+let current: HTMLAudioElement | null = null;
 
 function audioUrl(text: string): Promise<string> {
   let url = audioUrls.get(text);
@@ -29,8 +28,39 @@ function audioUrl(text: string): Promise<string> {
   return url;
 }
 
+/**
+ * Play text (stopping whatever is playing). Resolves once playback starts;
+ * `onEnd` runs when it finishes or is stopped. Used by buttons and keyboard shortcuts.
+ */
+export async function playAudio(text: string, rate = 1, onEnd?: () => void): Promise<void> {
+  const url = await audioUrl(text);
+  current?.pause();
+  const audio = new Audio(url);
+  audio.playbackRate = rate;
+  audio.onended = audio.onpause = () => onEnd?.();
+  current = audio;
+  try {
+    await audio.play();
+  } catch (error) {
+    // AbortError: another sound started before this one did (e.g. Space during autoplay).
+    // NotAllowedError: the browser blocks sound until you've clicked or pressed a key.
+    // Both are expected, not failures, so stay quiet.
+    if (error instanceof DOMException && (error.name === "AbortError" || error.name === "NotAllowedError")) {
+      onEnd?.();
+      return;
+    }
+    throw error;
+  }
+}
+
+/** Fetch audio ahead of time (e.g. the answer while you think), without playing it. */
+export function preloadAudio(text: string): void {
+  audioUrl(text).catch(() => {}); // errors show up when the user presses play
+}
+
 type State = "idle" | "loading" | "playing" | "error";
 
+/** Round play button for a word or sentence. Ported from the prototype's playBtn(). */
 export function PlayButton({
   text,
   label,
@@ -49,13 +79,7 @@ export function PlayButton({
     setState("loading");
     setError(null);
     try {
-      const url = await audioUrl(text);
-      current?.pause();
-      const audio = new Audio(url);
-      audio.playbackRate = rate;
-      audio.onended = audio.onpause = () => setState("idle");
-      current = audio;
-      await audio.play();
+      await playAudio(text, rate, () => setState("idle"));
       setState("playing");
     } catch (e) {
       setState("error");

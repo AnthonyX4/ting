@@ -1,6 +1,6 @@
 # Handoff: Tīng (Mandarin-by-ear app)
 
-> Last session: 2026-12-01 (step 5 audio done and verified; next: step 6 review. Tīng is a **personal tool**, not a learning or resume project). Read this first, then `docs/SPEC.md` for full detail.
+> Last session: 2026-12-01 (step 6 review done and verified; next: step 7 word bank. Tīng is a **personal tool**, not a learning or resume project). Read this first, then `docs/SPEC.md` for full detail.
 > Project folder: `C:\2026 Projects\language-learning-app` (is the git repo `github.com/AnthonyX4/ting`; the Next.js app lives at the root; `sandbox/` and `experiments/` are throwaway and git-ignored or excluded).
 
 ## What the project is (one paragraph)
@@ -17,7 +17,7 @@ A desktop-first, **single-user, local-only** Next.js web app for learning Mandar
 - **Audio provider: OpenAI only for now (decided 2026-11-26).** `gpt-4o-mini-tts` (and `tts-1`/`tts-1-hd`) shut down on **Jan 6, 2027**; OpenAI's named replacement `gpt-realtime-2.1-mini` does not support `/v1/audio/speech`. Audio is cached, so generated files survive the shutdown, but new words after that date need another provider. Revisit before Jan 6: the AI SDK's `generateSpeech` also supports Google `gemini-3.8-flash-tts`, so switching is one line in `lib/audio`. Native `audio-cmn` recordings cover most HSK words.
 - **Budget:** $10 of OpenAI credit already bought. Set a monthly spending limit; keys stay server-side only.
 - **Principles:** the LLM proposes, the dictionary decides · generate audio once and cache it by content hash · thin route handlers, logic in `lib/` services · storage hidden behind service interfaces so implementations can be swapped.
-- Full decisions log (D1–D17): SPEC.md §11.
+- Full decisions log (D1–D18): SPEC.md §11.
 
 ## Artifacts
 - `docs/SPEC.md`: full spec (features, architecture, endpoints, draft data model, AI details, costs, prior art, plan, open questions). Also in the claude.ai Project as `claude/SPEC.md`.
@@ -51,7 +51,7 @@ The learning loop (primer → Anthony designs → walkthrough → hands-on → e
 | 3 | Dictionary service *(done)* | CC-CEDICT import into Postgres; `lib/dictionary` normalization + grounding with unit tests |
 | 4 | Generate + save words *(done)* | Server actions `generateAction` / `saveAction`, Add Words UI, `lib/words`, `lib/usage` daily caps, cards trigger |
 | 5 | Audio *(done)* | `GET /api/audio?text=`: cache → native recording (single-reading words) or TTS → private Storage; `<PlayButton>` |
-| 6 | Review | Cards + `gradeCard()` server action (`ts-fsrs`) + review UI with keyboard shortcuts, `<Pinyin>` tone colours/contours |
+| 6 | Review *(done)* | `lib/review` (scheduler, queue rules), `gradeAction`, `<Reviewer>` with keyboard shortcuts, `<Pinyin contours>` |
 | 7 | Word bank | Table with status/next review; search by English or pinyin (with/without tones) |
 | — | **End of week 1** | **A working app Anthony can use daily** |
 | 8 | AI tutor | `POST /api/tutor` streaming, context = card + dictionary entry + known words; "say" blocks |
@@ -106,9 +106,18 @@ Stretch after v1: Chrome extension (reuses `POST /api/words`) · voice roleplay 
 
 - **Step 5 run + verified (2026-12-01).** Anthony played words on Add Words ("sounds good"). Verified via the connector: 5 migrations; bucket `audio` private, mp3 only, 2 MB; 6 TTS files (169 kB) = 6 objects in the bucket = `tts` usage 6; `audio_assets` RLS on, only `service_role` grants; advisors only the expected INFO lints. All 6 were dim sum dishes (虾饺, 烧卖, 肠粉, 叉烧包, 萝卜糕, 蛋挞), not HSK words, so the native path hasn't run for real yet. The 6 words saved in step 4 have no audio yet; they get it on first play.
 
+- **Step 5 committed (2026-12-01)** as `81a2957`.
+- **Step 6 built (2026-12-01), waiting for Anthony's run.**
+  - `lib/review/format.ts` (grade/state/source names, `formatInterval`; no ts-fsrs, so the browser bundle stays small), `scheduler.ts` (row ↔ ts-fsrs Card, `gradeCard`, `previewIntervals`; `elapsed_days` computed from `last_review`, not stored), `select.ts` (`NEW_CARDS_PER_DAY` 20, `LEARN_AHEAD_MINUTES` 20, `eligibleNewCards` sibling rule, local midnight), `queue.ts` (server-only `getQueue`: due now → eligible new → learning due within 20 min; counts; `nextDue`; loads word + deck + CC-CEDICT definitions; `gradeCard` updates with `.eq("reps", …)` so a double key press can't grade twice, then inserts the log).
+  - `app/review/page.tsx` (Suspense + `connection()`), `app/review/actions.ts` (`gradeAction` → grade → next queue → `revalidatePath` for nav counts), `components/reviewer.tsx` (listen: autoplay, Play slowly, Reveal; speak: English → Reveal and play; answer with contours, definitions, characters chip, example; grade buttons with intervals; Space/S/Enter/1–4, ignored while typing; done screen with next due time), `components/pinyin.tsx` (`contours` prop), `components/play-button.tsx` (exports `playAudio`, `preloadAudio`).
+  - Dep: `ts-fsrs` 5.4.2 (6.x requires Node ≥ 24).
+  - Checked by Claude: 90 Vitest tests (scheduler: Good → 10m learning, Again 1m, Easy → Review ≥ 1d, lapse → Relearning, preview = actual; select: listen first, speak after listen graduates), `tsc`, `eslint`, `next build` (`/review` partial prerender), screenshots with an in-memory queue stub (front/back, speak, done; light + dark). Not run by Claude: the real Supabase queries in `queue.ts`.
+
+- **Step 6 run + verified (2026-12-01).** Anthony reviewed 10 cards. Verified via the connector: 10 `review_logs` = 10 total reps, 0 double grades; the sibling rule worked (each word's speak card appeared only after its listen card graduated); 点心 (Good) in learning, due ~10 min later; the others (Easy) due in 8 days. Two voices explained: native audio-cmn (female, Yue Tan) for 茶 and 菜单; `cedar` for 要 and 点心 (several readings), the dim sum dishes (not HSK) and all sentences. **Anthony chose to keep the mix** (native when safe, `cedar` otherwise). Fixed: `playAudio` treats `AbortError` (a sound interrupted by a newer one, e.g. Space during autoplay) and `NotAllowedError` (autoplay before any click) as normal, not errors. Firefox had shown "The fetching process for the media resource was aborted…" in red.
+
 ## Next action
-1. Anthony commits step 5 (`git add -A`, commit, push).
-2. **Step 6 (review):** cards + `ts-fsrs` + `gradeCard()` server action + review UI (Space play, S slow, Enter reveal, 1–4 grade, next interval on each grade button), `<Pinyin>` with pitch contours, `listen` and `speak` card directions.
+1. Anthony commits step 6 (`git add -A`, commit, push).
+2. **Step 7 (word bank):** `/bank` table of all words (play, pinyin, English, characters, deck, source, status, next review) with search by English or pinyin, with or without tone marks. Server component + Postgres search; probably a toneless pinyin column (generated) or normalize in the query.
 
 ## Open questions
 Audio provider after Jan 6, 2027 (OpenAI TTS shutdown) · daily cap values per AI endpoint · licenses for the `audio-cmn` and HSK datasets · final app name.
