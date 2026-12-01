@@ -15,6 +15,17 @@ export const TTS = {
     "Say only the given text, clearly and slightly slowly, with careful, accurate tones.",
 } as const;
 
+/**
+ * Voices for TTS. cedar is the default (step 1 tone test); marin is the second
+ * speaker in listening episodes, so a dialogue's two people sound different.
+ */
+export const VOICES = ["cedar", "marin"] as const;
+export type Voice = (typeof VOICES)[number];
+
+export function isVoice(value: string): value is Voice {
+  return (VOICES as readonly string[]).includes(value);
+}
+
 /** Native-speaker recordings of HSK words by Yue Tan (audio-cmn, CC BY-SA). */
 export const NATIVE_BASE_URL = "https://raw.githubusercontent.com/hugolpz/audio-cmn/master/64k/hsk/";
 
@@ -24,8 +35,8 @@ function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
-export function ttsKey(text: string): string {
-  return sha256(`tts|${TTS.model}|${TTS.voice}|${TTS.instructions}|${text}`);
+export function ttsKey(text: string, voice: Voice = TTS.voice): string {
+  return sha256(`tts|${TTS.model}|${voice}|${TTS.instructions}|${text}`);
 }
 
 export function nativeKey(text: string): string {

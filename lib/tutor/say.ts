@@ -3,7 +3,7 @@
  *
  * The model writes   [[zh: 我想喝茶 | I'd like some tea]]
  * and the panel shows a play button, dictionary pinyin and the English.
- * The model never writes the pinyin itself: the dictionary decides it (lib/tutor/pinyin.ts).
+ * The model never writes the pinyin itself: the dictionary decides it (sentencePinyin in lib/dictionary/lookup.ts).
  * Pure and browser-safe, so the panel can parse while the reply streams in.
  */
 
@@ -16,10 +16,13 @@ export function parseReply(text: string): ReplySegment[] {
   const open = text.lastIndexOf("[[");
   const visible = open !== -1 && text.indexOf("]]", open) === -1 ? text.slice(0, open) : text;
 
-  // Say blocks render as their own boxes, so whitespace around them is dropped.
+  // Say blocks render as their own boxes, so whitespace around them is dropped, and so is
+  // punctuation left dangling right after a box ("[[zh: 点心 | dim sum]]: diǎn is…").
   const segments: ReplySegment[] = [];
   const pushText = (part: string) => {
-    if (part.trim()) segments.push({ type: "text", text: part.trim() });
+    const afterBox = segments.at(-1)?.type === "say";
+    const text = (afterBox ? part.replace(/^[\s:;,.!?。，：；！？—–-]+/, "") : part).trim();
+    if (text) segments.push({ type: "text", text });
   };
   let last = 0;
   for (const match of visible.matchAll(SAY_BLOCK)) {

@@ -7,7 +7,7 @@ export type StudySummary = {
   decks: DeckSummary[];
   due: number; // cards already studied that are due for review now
   new: number; // cards never studied yet
-  known: number; // cards in the long-term "Review" state
+  known: number; // words whose two cards (hear it, say it) are both in the long-term "Review" state
 };
 
 // ts-fsrs card states, as stored in cards.state (see the migration).
@@ -26,7 +26,7 @@ export async function getStudySummary(): Promise<StudySummary> {
     supabase.from("decks").select("id, name, words(count)").order("name"),
     countCards().gt("state", STATE_NEW).lte("due", now),
     countCards().eq("state", STATE_NEW),
-    countCards().eq("state", STATE_REVIEW),
+    supabase.from("cards").select("word_id").eq("state", STATE_REVIEW), // a few hundred rows at most
   ]);
 
   for (const result of [decks, due, fresh, known]) {
@@ -41,6 +41,17 @@ export async function getStudySummary(): Promise<StudySummary> {
     })),
     due: due.count ?? 0,
     new: fresh.count ?? 0,
-    known: known.count ?? 0,
+    known: knownWords((known.data ?? []).map((card) => card.word_id)),
   };
+}
+
+/** Words that appear twice among the cards in Review: both directions graduated. */
+export function knownWords(reviewCardWordIds: readonly number[]): number {
+  const seen = new Set<number>();
+  let known = 0;
+  for (const id of reviewCardWordIds) {
+    if (seen.has(id)) known++;
+    else seen.add(id);
+  }
+  return known;
 }

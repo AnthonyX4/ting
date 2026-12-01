@@ -1,6 +1,6 @@
 # Tīng (听): Project Spec
 
-> **Status:** building (steps 0–7 done, step 8 built) · **Last updated:** 2026-12-01 (step 8: AI tutor; D20) · **Owner:** Anthony
+> **Status:** building (steps 0–8 done, step 9 built) · **Last updated:** 2026-12-01 (step 9: listening episode; D21) · **Owner:** Anthony
 > **Scope:** single-user, runs locally. No sign-in, no public deployment, no Redis (see D9–D11).
 > **Working name:** Tīng (听, "listen"). Rename freely.
 > **Prototype:** clickable UI with sample data: https://claude.ai/artifact/BedCLCKF2aGcFik4HZcSMM
@@ -83,11 +83,12 @@ Design rule that follows from this: **pinyin and audio lead, characters stay sec
 - A table of all saved words: audio, pinyin, English, characters, deck, source (AI-verified / AI-corrected / HSK), status (New / Learning / Review), and next review date.
 - Search by English, characters, or pinyin with or without tone marks (`lib/bank/search.ts` → generated columns `words.pinyin_compact` / `words.pinyin_plain`); filter by deck (`/bank?deck=<id>`, linked from the left nav). Words are **grouped by deck** in collapsible sections (newest deck first), chosen by Anthony 2026-12-01. Each deck can be **renamed or deleted** and each word **deleted** (`lib/bank/manage.ts`, `app/bank/actions.ts`); deletes cascade deck → words → cards → review logs, confirmed inline (second click), and cached audio is kept for reuse.
 
-### 4.5 Daily listening episode *(week 2)*
-- A dialogue of about 1 minute (6–10 lines), generated mostly from words that are **due today**, plus 1–2 new words.
-- Play line by line or all at once; toggles for pinyin, English and characters.
-- Each line shows which due or new words it uses.
-- 2–3 multiple-choice comprehension questions, generated together with the dialogue.
+### 4.5 Daily listening episode
+- A dialogue of 6–10 short lines between two people (each with their own voice), built around today's **focus words**: words due today (up to 8, topped up to 4 with recently studied words) plus up to 2 words not studied yet.
+- Play line by line or all at once (with a short gap, optionally slower); toggles for pinyin, English and characters.
+- Each line shows which focus words it uses; words the model left out are struck through in the word list.
+- 2–3 multiple-choice comprehension questions in English, generated together with the dialogue.
+- Made on request ("Make today's episode"), stored per day; "Write a new episode" replaces it (3 a day).
 
 ### 4.6 Stretch goals (after v1)
 - **Chrome extension:** click words in YouTube captions and save them to the word bank through the same `POST /api/words` endpoint.
@@ -124,7 +125,7 @@ Everything runs on the author's machine with `npm run dev`. Supabase is used onl
 | Audio | `GET /api/audio?text=…` (`app/api/audio/route.ts` → `lib/audio/service.ts`) | cache lookup (`audio_assets`) → native `audio-cmn` recording if the word has one CC-CEDICT reading, else `gpt-4o-mini-tts` (`cedar`, counts against the `tts` cap) → Storage → stream mp3 bytes; also warmed in the background after saving words (`after()` in `saveAction`) | Generate once, cache forever |
 | Review | `/review` page (`getQueue()` in `lib/review/queue.ts`) + server action `gradeAction` | `ts-fsrs` (`lib/review/scheduler.ts`) → update card (guarded by `reps`) → insert review log → return the next card | No AI |
 | Tutor | `POST /api/tutor` (streaming) | usage limit → build context (card, dictionary entry, known words) → AI SDK `streamText` | Context-aware chat (small RAG) |
-| Listening | `POST /api/episodes` | due words from FSRS → structured output (dialogue + quiz) → TTS per line → cache | Generated content |
+| Listening | `createEpisodeAction` (`app/listen/actions.ts` → `lib/episodes/generate.ts`) | focus words from the cards → usage cap → structured output (dialogue + quiz) → CC-CEDICT pinyin per line → `episodes` → TTS per line in two voices (background) | Generated content, grounded like Add words |
 
 ### Design principles
 - **The LLM proposes, the dictionary decides.** Pinyin and existence checks come from CC-CEDICT, never from the model alone.
@@ -172,7 +173,7 @@ Everything runs on the author's machine with `npm run dev`. Supabase is used onl
 | `review_logs` | `id`, `card_id`, `rating` 1–4, `state`, `due`, `stability`, `difficulty`, `scheduled_days`, `learning_steps`, `reviewed_at` | Used for stats and future FSRS parameter tuning |
 | `audio_assets` | `hash` (sha256 of `tts|model|voice|instructions|text` or `native|audio-cmn|text`), `text`, `source` (`tts` / `native`), `storage_path`, `bytes` | Step 5. Index for the private Storage bucket `audio` (mp3 only, 2 MB max); changing model, voice or instructions makes new audio |
 | `cedict_entries` | `id`, `simplified`, `traditional`, `pinyin` (CC-CEDICT's numbered form, e.g. `han4 zi4`), `definitions[]`; unique (`simplified`, `traditional`, `pinyin`) | Step 3. Loaded by `npm run db:import-cedict` (about 125k rows, ~50 MB); the unique index also serves lookups by `simplified`. Re-imports upsert on that natural key, so ids and `words.cedict_id` (FK, `on delete set null`) stay valid |
-| `episodes` | `id`, `date` (unique), `title`, `lines` (jsonb), `quiz` (jsonb), `word_ids[]` | One per day |
+| `episodes` | `id`, `day` (unique), `title`, `speakers` / `words` / `lines` / `quiz` (jsonb) | Step 9. One per local day; a new one the same day replaces it. `words` is a snapshot of the focus words |
 | `tutor_messages` *(not created)* | `id`, `word_id`, `role`, `content` | Not needed: step 8 keeps chats in the page only (D20) |
 | `ai_usage` | `day`, `endpoint` (`generate` / `tutor` / `tts` / `episode`), `count`; primary key (`day`, `endpoint`) | Step 4. Daily caps and usage log; `consume_ai_usage(day, endpoint, limit)` increments in one statement only while under the limit and returns NULL at the cap (execute granted to `service_role` only) |
 
@@ -203,9 +204,10 @@ Everything runs on the author's machine with `npm run dev`. Supabase is used onl
 - Streamed with `streamText` → `toUIMessageStreamResponse`, read in the browser with `useChat`; capped by `lib/usage` (200 messages per day) to guard against bugs such as an effect that calls the tutor in a loop.
 
 ### 8.4 Listening episode
-- **Input:** due words (up to 8) + 1–2 new words + the user's level.
-- **Output schema:** `{ title, lines: [{ speaker, hanzi, pinyin, english, wordIds[] }], quiz: [{ question, options[], answerIndex }] }`.
-- Audio is generated per line and cached; the episode is stored, so it's generated once per day.
+- **Input:** focus words (`pickFocusWords` in `lib/episodes/select.ts`) + the level from `settings`.
+- **Model output** (`EpisodeDraft`): `{ title, speakers: { A, B }, lines: [{ speaker, hanzi, english }], quiz: [{ question, options[], answerIndex }] }`. No pinyin and no word ids: the LLM proposes, code decides.
+- **Code adds:** pinyin per line from CC-CEDICT (`sentencePinyin`), the focus words in each line (string search), quiz checks and shuffled options. Lines must be speakable (Chinese, ≤ 60 characters).
+- Stored in `episodes` (one row per local day). Audio per line is warmed after saving with `after()`: speaker A `cedar`, speaker B `marin`, cached like all other audio.
 
 ### 8.5 Cost estimate (OpenAI prices as of Nov 2026)
 | Item | Unit cost | Typical use |
@@ -285,6 +287,7 @@ Eleven steps (0–10). Steps 0–2 followed the learning loop in `HANDOFF.md`; f
 | D18 | Review queue: due cards first → up to 20 new cards/day → learning cards due within 20 min; a word's `speak` card starts only after its `listen` card graduates to Review; `ts-fsrs` 5.4.2 with default parameters (90% retention, steps 1m/10m) and fuzz off | `ts-fsrs` 6 (needs Node 24); Anki-style sibling burying; fuzz on | Recognise a word before producing it, and never see both directions back to back; v5 runs on Node 20+; without fuzz the interval on each grade button is exactly what you get |
 | D19 | Word bank search via two generated columns on `words` (`pinyin_compact` = no spaces, `pinyin_plain` = + no tones, ü → v) and one PostgREST `or` filter; search lives in the URL (`?q=`, `?deck=`) | `unaccent` extension; pg_trgm index; client-side filtering | `translate()` is immutable, so a generated column works without extensions; a few hundred rows need no index; URL state makes the server component the single source of the table |
 | D20 | Tutor marks Mandarin as say blocks `[[zh: 汉字 \| English]]`; pinyin comes from CC-CEDICT via a server action; chat is not stored; the word is shared with the panel through React context and only after reveal | Model writes pinyin; tool calling for each sentence; JSON replies; saving chats | Keeps "the LLM proposes, the dictionary decides" for tutor sentences too; plain tagged text streams naturally and degrades to readable text; a personal tool doesn't need chat history |
+| D21 | Episode made by a server action on request, stored per day; the model writes only characters and English, code adds CC-CEDICT pinyin and finds the focus words in each line; speaker B gets a second voice (`marin`) | `POST /api/episodes` route; generate automatically on page visit; model-supplied `wordIds` and pinyin; one voice | Our own UI, so a server action fits (as in Add words); generating only on click avoids surprise cost; string search can't claim a word that isn't there; two voices make it clear who's speaking |
 
 ---
 

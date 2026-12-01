@@ -1,9 +1,5 @@
 import "server-only";
-import { groundWords } from "@/lib/dictionary/lookup";
-import { toToneMarks } from "@/lib/dictionary/pinyin";
 import { getSupabase } from "@/lib/supabase/server";
-import { pinyin as libraryPinyin } from "pinyin-pro";
-import { sayCandidate } from "./pinyin";
 import { MAX_KNOWN_WORDS, type KnownWord, type TutorContext, type TutorWord } from "./prompt";
 
 /** What the tutor knows for one request: the current word (if any) and the words you've studied. */
@@ -48,15 +44,4 @@ async function loadKnownWords(): Promise<KnownWord[]> {
     .limit(MAX_KNOWN_WORDS);
   if (error) throw new Error(`Couldn't load known words: ${error.message}`);
   return data.map((w) => ({ hanzi: w.hanzi, pinyin: w.pinyin, english: w.english }));
-}
-
-/** Dictionary pinyin (tone marks) for each say-block text; pinyin-pro only if the dictionary can't cover it. */
-export async function pinyinForSayBlocks(texts: readonly string[]): Promise<string[]> {
-  const candidates = texts.map(sayCandidate);
-  const results = await groundWords(candidates);
-  return results.map((result, i) =>
-    "pinyin" in result && result.hanzi
-      ? toToneMarks(result.pinyin)
-      : libraryPinyin(candidates[i].hanzi, { toneSandhi: false }), // e.g. a rare character not in CC-CEDICT
-  );
 }

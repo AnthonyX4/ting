@@ -9,35 +9,50 @@ import { useState } from "react";
  * per page visit, and only one sound plays at a time.
  */
 
-const audioUrls = new Map<string, Promise<string>>(); // text → object URL of the mp3
+const audioUrls = new Map<string, Promise<string>>(); // "voice|text" → object URL of the mp3
 let current: HTMLAudioElement | null = null;
 
-function audioUrl(text: string): Promise<string> {
-  let url = audioUrls.get(text);
+function audioUrl(text: string, voice?: string): Promise<string> {
+  const key = `${voice ?? ""}|${text}`;
+  let url = audioUrls.get(key);
   if (!url) {
-    url = fetch(`/api/audio?text=${encodeURIComponent(text)}`).then(async (response) => {
+    const query = new URLSearchParams({ text, ...(voice ? { voice } : {}) });
+    url = fetch(`/api/audio?${query}`).then(async (response) => {
       if (!response.ok) {
         const body = await response.json().catch(() => null);
         throw new Error(body?.error ?? `Audio failed (HTTP ${response.status})`);
       }
       return URL.createObjectURL(await response.blob());
     });
-    url.catch(() => audioUrls.delete(text)); // let a later click try again
-    audioUrls.set(text, url);
+    url.catch(() => audioUrls.delete(key)); // let a later click try again
+    audioUrls.set(key, url);
   }
   return url;
 }
 
 /**
- * Play text (stopping whatever is playing). Resolves once playback starts;
- * `onEnd` runs when it finishes or is stopped. Used by buttons and keyboard shortcuts.
+ * Play text (stopping whatever is playing). Resolves once playback starts.
+ * `onEnd` runs once when it stops: finished = true if it played to the end,
+ * false if it was paused or replaced by another sound. `voice` picks a TTS
+ * voice other than the default (episode speaker B).
  */
-export async function playAudio(text: string, rate = 1, onEnd?: () => void): Promise<void> {
-  const url = await audioUrl(text);
+export async function playAudio(
+  text: string,
+  rate = 1,
+  onEnd?: (finished: boolean) => void,
+  voice?: string,
+): Promise<void> {
+  const url = await audioUrl(text, voice);
   current?.pause();
   const audio = new Audio(url);
   audio.playbackRate = rate;
-  audio.onended = audio.onpause = () => onEnd?.();
+  let done = false;
+  // At the natural end the browser fires "pause" and then "ended"; audio.ended tells them apart.
+  audio.onended = audio.onpause = () => {
+    if (done) return;
+    done = true;
+    onEnd?.(audio.ended);
+  };
   current = audio;
   try {
     await audio.play();
@@ -46,16 +61,24 @@ export async function playAudio(text: string, rate = 1, onEnd?: () => void): Pro
     // NotAllowedError: the browser blocks sound until you've clicked or pressed a key.
     // Both are expected, not failures, so stay quiet.
     if (error instanceof DOMException && (error.name === "AbortError" || error.name === "NotAllowedError")) {
-      onEnd?.();
+      if (!done) {
+        done = true;
+        onEnd?.(false);
+      }
       return;
     }
     throw error;
   }
 }
 
+/** Stop whatever is playing (onEnd runs with finished = false). */
+export function stopAudio(): void {
+  current?.pause();
+}
+
 /** Fetch audio ahead of time (e.g. the answer while you think), without playing it. */
-export function preloadAudio(text: string): void {
-  audioUrl(text).catch(() => {}); // errors show up when the user presses play
+export function preloadAudio(text: string, voice?: string): void {
+  audioUrl(text, voice).catch(() => {}); // errors show up when the user presses play
 }
 
 type State = "idle" | "loading" | "playing" | "error";
@@ -66,11 +89,13 @@ export function PlayButton({
   label,
   rate = 1,
   size = "md",
+  voice,
 }: {
   text: string;
   label: string;
   rate?: number; // 0.75 for "slow"
   size?: "sm" | "md";
+  voice?: string; // TTS voice; default cedar
 }) {
   const [state, setState] = useState<State>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +104,7 @@ export function PlayButton({
     setState("loading");
     setError(null);
     try {
-      await playAudio(text, rate, () => setState("idle"));
+      await playAudio(text, rate, () => setState("idle"), voice);
       setState("playing");
     } catch (e) {
       setState("error");

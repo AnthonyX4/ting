@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { BankSearch } from "@/components/bank-search";
 import { DeckSection } from "@/components/deck-section";
@@ -30,6 +31,9 @@ export default function WordBankPage({ searchParams }: PageProps<"/bank">) {
 
 /** Reads ?q= and ?deck= (request-time data, so it sits inside Suspense). */
 async function BankTable({ searchParams }: { searchParams: PageProps<"/bank">["searchParams"] }) {
+  // searchParams alone can be known ahead of time (prefetch); "next review in 3d" also needs the
+  // current time, so mark this as per-request like the other pages (Cache Components).
+  await connection();
   const params = await searchParams;
   const query = typeof params.q === "string" ? params.q : "";
   const deckId = typeof params.deck === "string" && /^\d+$/.test(params.deck) ? Number(params.deck) : null;

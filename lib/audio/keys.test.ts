@@ -10,6 +10,8 @@ describe("cache keys", () => {
     expect(ttsKey("奶茶")).not.toBe(nativeKey("奶茶"));
     expect(ttsKey("奶茶")).toBe(ttsKey("奶茶")); // deterministic: the same text hits the cache
     expect(ttsKey("奶茶")).not.toBe(ttsKey("吸管"));
+    expect(ttsKey("奶茶", "cedar")).toBe(ttsKey("奶茶")); // cedar is the default: existing audio stays cached
+    expect(ttsKey("奶茶", "marin")).not.toBe(ttsKey("奶茶"));
   });
 
   it("builds the audio-cmn URL with the characters encoded", () => {

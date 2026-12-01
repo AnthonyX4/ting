@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { pinyinForSayBlocks } from "@/lib/tutor/context";
+import { sentencePinyin } from "@/lib/dictionary/lookup";
 
 const Texts = z.array(z.string().max(120)).min(1).max(50);
 
@@ -10,7 +10,7 @@ export async function pinyinAction(texts: unknown): Promise<string[] | null> {
   const parsed = Texts.safeParse(texts);
   if (!parsed.success) return null;
   try {
-    return await pinyinForSayBlocks(parsed.data);
+    return await sentencePinyin(parsed.data);
   } catch (error) {
     console.error("Pinyin lookup failed:", error);
     return null;

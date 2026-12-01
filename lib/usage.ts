@@ -34,7 +34,7 @@ export async function consumeUsage(endpoint: AiEndpoint): Promise<number> {
   return data as number;
 }
 
-/** Today's date where the app runs (your machine), as YYYY-MM-DD, so caps reset at local midnight. */
-function localDay(): string {
-  return new Date().toLocaleDateString("en-CA"); // en-CA formats as YYYY-MM-DD
+/** The date where the app runs (your machine), as YYYY-MM-DD, so caps and episodes reset at local midnight. */
+export function localDay(now = new Date()): string {
+  return now.toLocaleDateString("en-CA"); // en-CA formats as YYYY-MM-DD
 }

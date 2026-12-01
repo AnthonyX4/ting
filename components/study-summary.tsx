@@ -37,9 +37,9 @@ export async function StudySummaryPanel() {
         )}
       </div>
       <div className="grid grid-cols-3 gap-1.5 px-1">
-        <Stat label="Due" value={summary.due} />
-        <Stat label="New" value={summary.new} />
-        <Stat label="Known" value={summary.known} />
+        <Stat label="Due" value={summary.due} hint="Cards due for review now (each word has a hear card and a say card)" />
+        <Stat label="New" value={summary.new} hint="Cards you haven't studied yet" />
+        <Stat label="Known" value={summary.known} hint="Words you can both hear and say: both cards in long-term review" />
       </div>
     </>
   );
@@ -50,9 +50,9 @@ export function StudySummarySkeleton() {
   return <p className="px-2.5 text-sm text-muted">Loading decks…</p>;
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function Stat({ label, value, hint }: { label: string; value: number; hint: string }) {
   return (
-    <div className="rounded-lg border border-line px-1 py-1.5 text-center">
+    <div title={hint} className="rounded-lg border border-line px-1 py-1.5 text-center">
       <b className="block font-display text-xl tabular-nums">{value}</b>
       <span className="text-[11px] text-muted">{label}</span>
     </div>

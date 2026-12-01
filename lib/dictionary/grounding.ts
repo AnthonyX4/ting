@@ -73,23 +73,41 @@ export function groundWord(candidate: Candidate, dictionary: Dictionary): Ground
 }
 
 /**
- * Split hanzi into dictionary words with greedy longest match, left to right:
- * at each position take the longest piece (up to MAX_PART_LENGTH characters)
- * that is in the dictionary. The classic baseline for splitting Chinese text.
+ * Split hanzi into dictionary words with bidirectional maximum matching, the
+ * classic dictionary-only way to split Chinese text:
+ *   - forward: at each position take the longest dictionary word (up to MAX_PART_LENGTH), left to right
+ *   - backward: the same from the end, right to left
+ *   - keep the split with fewer words; then fewer single characters; on a tie, backward
+ *     (it is right more often, e.g. 要点心 → 要 · 点心, not 要点 "main point" · 心)
  * Returns null if some character can't be covered.
  *   我想喝茶 → 我 · 想 · 喝茶  (喝茶 is longer than 喝, so it wins)
  */
 export function splitIntoWords(hanzi: string, dictionary: Dictionary): string[] | null {
   const chars = characters(hanzi);
+  const forward = longestMatch(chars, dictionary);
+  const backward = longestMatch([...chars].reverse(), dictionary, true)?.reverse() ?? null;
+  if (!forward || !backward) return forward ?? backward;
+
+  const singles = (parts: string[]) => parts.filter((p) => characters(p).length === 1).length;
+  if (forward.length !== backward.length) return forward.length < backward.length ? forward : backward;
+  return singles(forward) < singles(backward) ? forward : backward;
+}
+
+/** Greedy longest match over `chars`. With `reversed`, chars run right to left and each piece is flipped back. */
+function longestMatch(chars: readonly string[], dictionary: Dictionary, reversed = false): string[] | null {
+  const word = (from: number, length: number) => {
+    const piece = chars.slice(from, from + length);
+    return (reversed ? [...piece].reverse() : piece).join("");
+  };
   const parts: string[] = [];
   let start = 0;
   while (start < chars.length) {
     let length = Math.min(MAX_PART_LENGTH, chars.length - start);
-    while (length > 0 && !dictionary.has(chars.slice(start, start + length).join(""))) {
+    while (length > 0 && !dictionary.has(word(start, length))) {
       length--;
     }
-    if (length === 0) return null; // nothing in the dictionary starts here
-    parts.push(chars.slice(start, start + length).join(""));
+    if (length === 0) return null; // nothing in the dictionary starts (or ends) here
+    parts.push(word(start, length));
     start += length;
   }
   return parts;

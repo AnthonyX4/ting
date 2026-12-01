@@ -11,9 +11,11 @@ import { nativeKey, ttsKey } from "./keys";
 vi.mock("server-only", () => ({}));
 
 const ttsCalls: string[] = [];
+const ttsVoices: (string | undefined)[] = [];
 const speechModel = new MockSpeechModelV4({
   doGenerate: async (options) => {
     ttsCalls.push(options.text);
+    ttsVoices.push(options.voice);
     return {
       audio: new Uint8Array([1, 2, 3]),
       warnings: [],
@@ -65,6 +67,7 @@ const { getAudio, warmAudio } = await import("./service");
 beforeEach(() => {
   stored.clear();
   ttsCalls.length = 0;
+  ttsVoices.length = 0;
   fetchMock.mockClear();
   consumeUsage.mockClear();
 });
@@ -95,6 +98,14 @@ describe("getAudio", () => {
     expect((await getAudio(" 我要奶茶。 ")).source).toBe("tts");
     expect(ttsCalls).toEqual(["我要奶茶。"]); // trimmed
     expect(consumeUsage).toHaveBeenCalledTimes(1);
+  });
+
+  it("caches each voice separately (episode speaker B uses marin)", async () => {
+    await getAudio("我要奶茶。", "marin");
+    await getAudio("我要奶茶。");
+    expect(ttsVoices).toEqual(["marin", "cedar"]);
+    expect(stored.has(ttsKey("我要奶茶。", "marin"))).toBe(true);
+    expect(stored.has(ttsKey("我要奶茶。"))).toBe(true);
   });
 
   it("doesn't call TTS when the cap is reached", async () => {

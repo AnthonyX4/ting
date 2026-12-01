@@ -1,8 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { groundWord } from "@/lib/dictionary/grounding";
-import { toToneMarks } from "@/lib/dictionary/pinyin";
-import type { CedictEntry } from "@/lib/dictionary/types";
-import { sayCandidate } from "./pinyin";
 import { buildInstructions } from "./prompt";
 import { parseReply } from "./say";
 
@@ -23,28 +19,15 @@ describe("parseReply", () => {
     expect(parseReply("Say it like this: [[zh: 我想")).toEqual([{ type: "text", text: "Say it like this:" }]);
   });
 
+  it("drops punctuation left dangling after a box", () => {
+    expect(parseReply("[[zh: 点心 | dim sum]]: diǎn is a third tone.")).toEqual([
+      { type: "say", hanzi: "点心", english: "dim sum" },
+      { type: "text", text: "diǎn is a third tone." },
+    ]);
+  });
+
   it("leaves ordinary text alone", () => {
     expect(parseReply("mǎi is a third tone.")).toEqual([{ type: "text", text: "mǎi is a third tone." }]);
-  });
-});
-
-describe("sayCandidate + grounding", () => {
-  const entries: CedictEntry[] = [
-    { id: 1, simplified: "我", traditional: "我", pinyin: "wo3", definitions: ["I"] },
-    { id: 2, simplified: "吃", traditional: "吃", pinyin: "chi1", definitions: ["to eat"] },
-    { id: 3, simplified: "了", traditional: "了", pinyin: "le5", definitions: ["(completed action marker)"] },
-    { id: 4, simplified: "了", traditional: "了", pinyin: "liao3", definitions: ["to finish", "to understand"] },
-  ];
-  const dictionary = new Map<string, CedictEntry[]>();
-  for (const e of entries) dictionary.set(e.simplified, [...(dictionary.get(e.simplified) ?? []), e]);
-
-  it("uses the sentence context to pick the right dictionary reading (了 → le)", () => {
-    const result = groundWord(sayCandidate("我吃了。"), dictionary);
-    expect("pinyin" in result && toToneMarks(result.pinyin)).toBe("wǒ chī le");
-  });
-
-  it("strips punctuation and Latin letters before reading", () => {
-    expect(sayCandidate("你好，Tom！").hanzi).toBe("你好");
   });
 });
 

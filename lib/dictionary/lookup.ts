@@ -1,6 +1,9 @@
 import "server-only";
+import { pinyin as libraryPinyin } from "pinyin-pro";
 import { getSupabase } from "@/lib/supabase/server";
 import { groundWord, lookupKeysFor, type Candidate, type GroundingResult } from "./grounding";
+import { toToneMarks } from "./pinyin";
+import { sentenceCandidate } from "./sentence";
 import type { CedictEntry, Dictionary } from "./types";
 
 /**
@@ -49,4 +52,18 @@ export async function groundWords(candidates: readonly Candidate[]): Promise<Gro
   const keys = candidates.flatMap((c) => lookupKeysFor(c.hanzi));
   const dictionary = await lookupEntries(keys);
   return candidates.map((candidate) => groundWord(candidate, dictionary));
+}
+
+/**
+ * Dictionary pinyin (tone marks) for whole sentences, one batch for all of them.
+ * pinyin-pro only where the dictionary can't cover a sentence (e.g. a rare character).
+ */
+export async function sentencePinyin(texts: readonly string[]): Promise<string[]> {
+  const candidates = texts.map(sentenceCandidate);
+  const results = await groundWords(candidates);
+  return results.map((result, i) =>
+    "pinyin" in result && result.hanzi
+      ? toToneMarks(result.pinyin)
+      : libraryPinyin(candidates[i].hanzi, { toneSandhi: false }),
+  );
 }

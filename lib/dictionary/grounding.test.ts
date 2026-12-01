@@ -76,12 +76,19 @@ describe("groundWord", () => {
 });
 
 describe("splitIntoWords", () => {
-  it("takes the longest dictionary word at each position (greedy)", () => {
+  it("takes the longest dictionary word at each position", () => {
     expect(splitIntoWords("我想喝茶", dictionary)).toEqual(["我", "想", "喝茶"]);
   });
 
   it("returns null when a character can't be covered", () => {
     expect(splitIntoWords("我爱茶", dictionary)).toBeNull();
+  });
+
+  it("splits both ways and keeps the better split (要点心 → 要 · 点心, not 要点 · 心)", () => {
+    const words = ["您", "要", "要点", "点", "点心", "心", "吗", "这个", "这", "个", "多少", "多", "少", "钱"];
+    const small = new Map(words.map((w, i) => [w, [{ id: i, simplified: w, traditional: w, pinyin: "x", definitions: [] }]]));
+    expect(splitIntoWords("您要点心吗", small)).toEqual(["您", "要", "点心", "吗"]);
+    expect(splitIntoWords("这个多少钱", small)).toEqual(["这个", "多少", "钱"]);
   });
 });
 

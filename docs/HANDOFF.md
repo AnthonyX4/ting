@@ -55,7 +55,7 @@ The learning loop (primer → Anthony designs → walkthrough → hands-on → e
 | 7 | Word bank *(done)* | `/bank` table, search (English, 汉字, pinyin with/without tones), deck filter |
 | — | **End of week 1** | **A working app Anthony can use daily** |
 | 8 | AI tutor *(done)* | `POST /api/tutor` streaming, context = card + dictionary entry + known words; "say" blocks |
-| 9 | Daily listening episode | `POST /api/episodes`: due words → dialogue + quiz (structured output) → TTS per line → stored once per day |
+| 9 | Daily listening episode *(done)* | `createEpisodeAction`: due + new words → dialogue + quiz (structured output) → dictionary pinyin per line → stored per day; TTS per line in two voices |
 | 10 | Polish | Fix what daily use shows; README setup notes. (No demo video, recruiter README or Playwright test: not needed for a personal tool.) |
 
 Stretch after v1: Chrome extension (reuses `POST /api/words`) · voice roleplay · pronunciation check.
@@ -135,8 +135,22 @@ Stretch after v1: Chrome extension (reuses `POST /api/words`) · voice roleplay 
 
 - **Step 8 run + verified (2026-12-01).** Anthony used the tutor on 点心 (tones, another example, "different from", restaurant use): replies streamed, say blocks showed dictionary pinyin (diǎn xin) and played; `ai_usage` tutor = 4 = questions asked. Fixed: the model wrote `[[zh: 点心 | dim sum]]: diǎn is…`, leaving a stray ":" under the box → `parseReply` drops punctuation right after a box, and the prompt says to give each box its own line. 120 Vitest tests.
 
+- **Step 8 committed (2026-12-01)** as `f3657c9`. Note: the stray-colon fix above did **not** make it into that commit (the copy to the device read the files before they were updated); it ships with step 9.
+- **Step 9 built (2026-12-01), waiting for Anthony's run.**
+  - Migration `20261201060900_create_episodes.sql`: `episodes` (`day` unique, `title`, jsonb `speakers` / `words` / `lines` / `quiz` with `jsonb_typeof` checks; RLS on; grant select/insert/update to service_role). Focus words stored as a snapshot, so old episodes still read right after a word changes.
+  - `lib/episodes/`: `schema.ts` (`EpisodeDraft` = model output with no pinyin and no word ids; stored `Episode`; `SPEAKER_VOICES` A = cedar, B = marin), `select.ts` (pure `pickFocusWords`: due by end of today, most overdue first, ≤ 8; top up to 4 with recently reviewed words; + ≤ 2 unstudied words in the order added), `prompt.ts`, `build.ts` (pure: keep speakable lines ≤ 12, find focus words in each line by string search, drop malformed quiz questions, shuffle options), `store.ts`, `generate.ts` (`createEpisode`: words → `consumeUsage("episode")` → `generateText` + `Output.object` (retry once) → `sentencePinyin` → save; `warmEpisodeAudio`).
+  - `lib/dictionary/sentence.ts` (`sentenceCandidate`, moved from `lib/tutor/pinyin.ts`, now deleted) and `sentencePinyin` in `lookup.ts` (moved from `lib/tutor/context.ts`): one function for tutor say blocks and episode lines.
+  - Audio: `getAudio(text, voice)`, `ttsKey(text, voice)` (default cedar, so existing cache keys are unchanged), `GET /api/audio?text=&voice=marin`, `playAudio(text, rate, onEnd(finished), voice)` calls `onEnd` once and says whether it played to the end; `stopAudio()`.
+  - `/listen` (`app/listen/page.tsx` + `actions.ts`): no episode yet → today's words + "Make today's episode"; else `components/episode-player.tsx` (Play all with 600 ms gaps and preloading, Stop, per-line play, Pinyin/English/Characters/Slower toggles, speaker roles, word chips per line, quiz with right/wrong, words list with unused ones struck through, "Write a new episode"). `components/make-episode-button.tsx`.
+  - Checked by Claude: 134 Vitest tests (select, build, prompt, `generate.test.ts` with `MockLanguageModelV4`, audio voices), `tsc`, `eslint`, `next build` (`/listen` partial prerender), screenshots with stubbed data (light + dark), Play all in a headless browser with stubbed audio: lines advance one at a time, speaker B requests `voice=marin`, Stop works. Not run by Claude: the real model call, the words + cards query, marin TTS.
+
+- **Step 9 run (2026-12-01).** Anthony made the first episode ("Ordering Dim Sum": 8 lines, Waiter/Customer, 3 questions; 4 "recent" focus words since 0 were due and 0 new). Verified via the connector: `episodes` RLS on, no anon/authenticated grants; 8 line audio files warmed after saving. Fixes found by using it:
+  - **Known counted cards, not words** (12 = 6 words × 2 cards): Known now counts words with both cards in Review (`knownWords()` in `lib/study-summary.ts`); Due and New stay card counts (they match the Review page). Hover hints on the three stats.
+  - **`/bank` "unstable value new Date()" error** (Next.js dev overlay): with Partial Prefetching, awaiting `searchParams` alone doesn't make a component per-request, so `getBankWords`' `new Date()` was flagged. `BankTable` now calls `await connection()` first. Reproduced in `next dev` before the fix, gone after.
+  - **Wrong neutral tone in lines** (您要点心吗 → diǎn **xīn**): greedy left-to-right splitting took 要点 "main point", leaving 心 alone. `splitIntoWords` now uses bidirectional maximum matching (forward and backward longest match; fewer words, then fewer single characters, then backward). Checked against the real CC-CEDICT on all 8 lines of the episode. Today's stored episode keeps its old pinyin; new episodes and Add words use the new splitting. 136 Vitest tests.
+
 ## Next action
-1. Commit step 8. Then step 9 (daily listening episode).
+1. Commit step 9 (with the three fixes). Then step 10 (polish).
 
 ## Open questions
 Audio provider after Jan 6, 2027 (OpenAI TTS shutdown) · daily cap values per AI endpoint · licenses for the `audio-cmn` and HSK datasets · final app name.
