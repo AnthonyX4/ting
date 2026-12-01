@@ -24,6 +24,7 @@ export type ReviewCard = {
   state: number;
   intervals: Record<GradeValue, string>;
   word: {
+    id: number;
     hanzi: string;
     pinyin: string;
     english: string;
@@ -153,6 +154,7 @@ async function loadCard(cardId: number, now: Date): Promise<ReviewCard> {
     state: card.state,
     intervals: previewIntervals(card, now),
     word: {
+      id: card.word_id,
       hanzi: word.hanzi,
       pinyin: word.pinyin,
       english: word.english,

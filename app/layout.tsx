@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, IBM_Plex_Mono, IBM_Plex_Sans, Noto_Sans_SC } from "next/font/google";
 import { AppNav } from "@/components/app-nav";
+import { TutorProvider } from "@/components/tutor-context";
 import { TutorPanel } from "@/components/tutor-panel";
 import "./globals.css";
 
@@ -24,13 +25,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${bricolage.variable} ${plexSans.variable} ${plexMono.variable} ${notoSc.variable} antialiased`}
     >
       <body>
-        <div className="shell">
-          <AppNav />
-          <main id="main" className="overflow-auto px-[clamp(16px,3vw,40px)] pt-6 pb-10">
-            {children}
-          </main>
-          <TutorPanel />
-        </div>
+        {/* The reviewer tells the tutor panel which word is on screen through this context. */}
+        <TutorProvider>
+          <div className="shell">
+            <AppNav />
+            <main id="main" className="overflow-auto px-[clamp(16px,3vw,40px)] pt-6 pb-10">
+              {children}
+            </main>
+            <TutorPanel />
+          </div>
+        </TutorProvider>
       </body>
     </html>
   );

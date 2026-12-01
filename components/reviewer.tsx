@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, useTransition, type ReactNode } from 
 import { gradeAction } from "@/app/review/actions";
 import { Pinyin } from "@/components/pinyin";
 import { PlayButton, playAudio, preloadAudio } from "@/components/play-button";
+import { useTutor } from "@/components/tutor-context";
 import { ViewHeader } from "@/components/view-header";
 import { formatInterval, GRADE_NAMES, SOURCE_NAMES, STATE_NAMES } from "@/lib/review/format";
 import type { Queue, ReviewCard } from "@/lib/review/queue";
@@ -31,6 +32,7 @@ export function Reviewer({ initial }: { initial: Queue }) {
   const [playing, setPlaying] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [grading, startGrading] = useTransition();
+  const { setTarget } = useTutor();
   const card = queue.card;
 
   const play = useCallback(
@@ -48,8 +50,10 @@ export function Reviewer({ initial }: { initial: Queue }) {
   const reveal = useCallback(() => {
     if (!card || revealed) return;
     setRevealed(true);
+    // Only now tell the tutor the word, so it can't give away the answer first.
+    setTarget({ wordId: card.word.id, hanzi: card.word.hanzi, pinyin: card.word.pinyin, english: card.word.english });
     if (card.direction === "speak") play(); // you said it: now hear it
-  }, [card, revealed, play]);
+  }, [card, revealed, play, setTarget]);
 
   const grade = useCallback(
     (value: GradeValue) => {
@@ -63,10 +67,11 @@ export function Reviewer({ initial }: { initial: Queue }) {
         setMessage({ text: `${GRADE_NAMES[value - 1]}: ${card.word.pinyin} comes back in ${card.intervals[value]}.` });
         setReviewed((n) => n + 1);
         setRevealed(false);
+        setTarget(null); // next card: the tutor waits for the reveal
         setQueue(result.data);
       });
     },
-    [card, revealed, grading],
+    [card, revealed, grading, setTarget],
   );
 
   // A new card: play it if it's a listening card; otherwise fetch its audio for the reveal.

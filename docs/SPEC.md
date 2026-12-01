@@ -1,6 +1,6 @@
 # Tīng (听): Project Spec
 
-> **Status:** building (steps 0–6 done, step 7 built) · **Last updated:** 2026-12-01 (step 7: word bank; D19) · **Owner:** Anthony
+> **Status:** building (steps 0–7 done, step 8 built) · **Last updated:** 2026-12-01 (step 8: AI tutor; D20) · **Owner:** Anthony
 > **Scope:** single-user, runs locally. No sign-in, no public deployment, no Redis (see D9–D11).
 > **Working name:** Tīng (听, "listen"). Rename freely.
 > **Prototype:** clickable UI with sample data: https://claude.ai/artifact/BedCLCKF2aGcFik4HZcSMM
@@ -74,7 +74,8 @@ Design rule that follows from this: **pinyin and audio lead, characters stay sec
 ### 4.3 AI tutor (context-aware chat)
 - A side panel, always visible beside the review card.
 - **Context sent with each question:** the current word, its CC-CEDICT entry, and the user's known words (so examples use vocabulary the user already has).
-- Suggested questions: *Break down the tones*, *Another example*, *Say it slower*, *How is X different from Y?*
+- Suggested questions: *Break down the tones*, *Another example*, *Say it slower* (replays the word at 0.7× locally, no AI call), *How is it different from…* (fills the input for you to finish).
+- The panel learns the card's word only when the card is revealed, so the tutor can't give the answer away; it clears after grading. A new word starts a fresh chat; nothing is saved.
 - Replies are **streamed**. Any Mandarin in a reply is rendered as a pinyin line with a play button.
 - **Acceptance:** replies arrive within about 2 s of asking, and every Mandarin sentence in a reply is playable.
 
@@ -172,7 +173,7 @@ Everything runs on the author's machine with `npm run dev`. Supabase is used onl
 | `audio_assets` | `hash` (sha256 of `tts|model|voice|instructions|text` or `native|audio-cmn|text`), `text`, `source` (`tts` / `native`), `storage_path`, `bytes` | Step 5. Index for the private Storage bucket `audio` (mp3 only, 2 MB max); changing model, voice or instructions makes new audio |
 | `cedict_entries` | `id`, `simplified`, `traditional`, `pinyin` (CC-CEDICT's numbered form, e.g. `han4 zi4`), `definitions[]`; unique (`simplified`, `traditional`, `pinyin`) | Step 3. Loaded by `npm run db:import-cedict` (about 125k rows, ~50 MB); the unique index also serves lookups by `simplified`. Re-imports upsert on that natural key, so ids and `words.cedict_id` (FK, `on delete set null`) stay valid |
 | `episodes` | `id`, `date` (unique), `title`, `lines` (jsonb), `quiz` (jsonb), `word_ids[]` | One per day |
-| `tutor_messages` *(optional)* | `id`, `word_id`, `role`, `content` | Only if chat history is kept |
+| `tutor_messages` *(not created)* | `id`, `word_id`, `role`, `content` | Not needed: step 8 keeps chats in the page only (D20) |
 | `ai_usage` | `day`, `endpoint` (`generate` / `tutor` / `tts` / `episode`), `count`; primary key (`day`, `endpoint`) | Step 4. Daily caps and usage log; `consume_ai_usage(day, endpoint, limit)` increments in one statement only while under the limit and returns NULL at the cap (execute granted to `service_role` only) |
 
 **Single user:** no `user_id` columns. The database is reached only from server code with the secret key (`service_role`, which bypasses RLS), so RLS is enabled with no policies (nothing can read through the publishable key), and each table gets an explicit `grant … to service_role` only (documentation of intent: Supabase's default privileges already give `service_role` all privileges, which is fine because that key never leaves the server). The project still had Supabase's old default (new `public` tables granted to `anon`/`authenticated`), so migration 2 `revoke_public_role_grants` revoked those privileges and changed the default for future tables. Adding accounts later = one migration that adds `user_id` and RLS policies; the `lib/` services contain the change.
@@ -196,9 +197,10 @@ Everything runs on the author's machine with `npm run dev`. Supabase is used onl
 - **Meaning and example checks (D16):** (A) each suggestion shows its CC-CEDICT definitions beside the model's English (phrases: one gloss per part); (C) the example sentence's Chinese characters are grounded like a phrase, so its pinyin comes from CC-CEDICT and is marked `corrected` if the model's differed, or `unchecked` if some part isn't in the dictionary. The model's English and the sentence's grammar are still not verified.
 
 ### 8.3 Tutor
-- **System prompt:** a patient Mandarin tutor for an English speaker who can't read characters; always include pinyin with tone marks; keep examples within the known-word list where possible; short answers.
-- **Context per request:** current word + dictionary entry + up to about 200 known words (pinyin + English).
-- Streamed with `streamText`; capped by `lib/usage` (e.g. 200 messages per day) to guard against bugs such as an effect that calls the tutor in a loop.
+- **Instructions** (`lib/tutor/prompt.ts`): a patient tutor for an English speaker who learns by ear and can't read characters; usually under 120 words, plain text; examples from known words plus at most one or two new ones; say so when unsure.
+- **Say blocks:** all Mandarin in a reply is written as `[[zh: 汉字 | English]]` and nowhere else. The model does **not** write the pinyin for these: the panel asks `pinyinAction`, which grounds the characters against CC-CEDICT (pinyin-pro for parts not in the dictionary), same rule as word generation. Each block gets a play button through `/api/audio`.
+- **Context per request:** current word + its CC-CEDICT definitions + its example + up to 200 known words (words whose listen card has left New, newest first). Only the last 20 messages are sent.
+- Streamed with `streamText` → `toUIMessageStreamResponse`, read in the browser with `useChat`; capped by `lib/usage` (200 messages per day) to guard against bugs such as an effect that calls the tutor in a loop.
 
 ### 8.4 Listening episode
 - **Input:** due words (up to 8) + 1–2 new words + the user's level.
@@ -282,6 +284,7 @@ Eleven steps (0–10). Steps 0–2 followed the learning loop in `HANDOFF.md`; f
 | D17 | Audio by text (`GET /api/audio?text=`), native recording only when CC-CEDICT gives the word a single reading; bucket private, bytes streamed by the server | `GET /api/audio/[wordId]`; native whenever the file exists; public bucket URLs | Unsaved suggestions and example sentences have no id; audio-cmn files are named by characters only, so a polyphone (行 xíng/háng) could play the wrong reading; a private bucket keeps the single-user database closed |
 | D18 | Review queue: due cards first → up to 20 new cards/day → learning cards due within 20 min; a word's `speak` card starts only after its `listen` card graduates to Review; `ts-fsrs` 5.4.2 with default parameters (90% retention, steps 1m/10m) and fuzz off | `ts-fsrs` 6 (needs Node 24); Anki-style sibling burying; fuzz on | Recognise a word before producing it, and never see both directions back to back; v5 runs on Node 20+; without fuzz the interval on each grade button is exactly what you get |
 | D19 | Word bank search via two generated columns on `words` (`pinyin_compact` = no spaces, `pinyin_plain` = + no tones, ü → v) and one PostgREST `or` filter; search lives in the URL (`?q=`, `?deck=`) | `unaccent` extension; pg_trgm index; client-side filtering | `translate()` is immutable, so a generated column works without extensions; a few hundred rows need no index; URL state makes the server component the single source of the table |
+| D20 | Tutor marks Mandarin as say blocks `[[zh: 汉字 \| English]]`; pinyin comes from CC-CEDICT via a server action; chat is not stored; the word is shared with the panel through React context and only after reveal | Model writes pinyin; tool calling for each sentence; JSON replies; saving chats | Keeps "the LLM proposes, the dictionary decides" for tutor sentences too; plain tagged text streams naturally and degrades to readable text; a personal tool doesn't need chat history |
 
 ---
 

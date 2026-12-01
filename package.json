@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@ai-sdk/openai": "4.0.126",
+    "@ai-sdk/react": "4.0.191",
     "@supabase/supabase-js": "2.119.2",
     "ai": "7.0.186",
     "next": "16.4.6",

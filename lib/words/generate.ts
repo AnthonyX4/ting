@@ -36,7 +36,7 @@ export async function generateSuggestions(input: GenerateInput): Promise<Generat
 async function askModel(input: GenerateInput, alreadySaved: string[]): Promise<GeneratedWords> {
   const request = {
     model: TEXT_MODEL,
-    system: SYSTEM_PROMPT,
+    instructions: SYSTEM_PROMPT, // "system" is deprecated in AI SDK v7
     prompt: buildPrompt(input, alreadySaved),
     output: Output.object({ schema: GeneratedWords }),
   };

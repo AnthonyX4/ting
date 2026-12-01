@@ -52,9 +52,9 @@ The learning loop (primer → Anthony designs → walkthrough → hands-on → e
 | 4 | Generate + save words *(done)* | Server actions `generateAction` / `saveAction`, Add Words UI, `lib/words`, `lib/usage` daily caps, cards trigger |
 | 5 | Audio *(done)* | `GET /api/audio?text=`: cache → native recording (single-reading words) or TTS → private Storage; `<PlayButton>` |
 | 6 | Review *(done)* | `lib/review` (scheduler, queue rules), `gradeAction`, `<Reviewer>` with keyboard shortcuts, `<Pinyin contours>` |
-| 7 | Word bank *(built)* | `/bank` table, search (English, 汉字, pinyin with/without tones), deck filter |
+| 7 | Word bank *(done)* | `/bank` table, search (English, 汉字, pinyin with/without tones), deck filter |
 | — | **End of week 1** | **A working app Anthony can use daily** |
-| 8 | AI tutor | `POST /api/tutor` streaming, context = card + dictionary entry + known words; "say" blocks |
+| 8 | AI tutor *(done)* | `POST /api/tutor` streaming, context = card + dictionary entry + known words; "say" blocks |
 | 9 | Daily listening episode | `POST /api/episodes`: due words → dialogue + quiz (structured output) → TTS per line → stored once per day |
 | 10 | Polish | Fix what daily use shows; README setup notes. (No demo video, recruiter README or Playwright test: not needed for a personal tool.) |
 
@@ -125,9 +125,18 @@ Stretch after v1: Chrome extension (reuses `POST /api/words`) · voice roleplay 
   - **Delete/rename added (Anthony asked, 2026-12-01):** `lib/bank/manage.ts` (`deleteDeck` returns name + word count, `deleteWord`, `renameDeck` maps unique violation 23505 to "A deck named … already exists"), `app/bank/actions.ts` (Zod-validated server actions + `revalidatePath`), `components/deck-section.tsx` (client: replaces the `<details>` sections; collapse button, Rename inline form, Delete with inline confirmation showing the deck's full word count, per-word Delete → "Delete?" second click). `getBankWords` now also returns every deck with its word count, and empty decks are shown when not searching (so they can still be deleted). Verified on local Postgres: deleting a deck removes its words, cards and review logs only; duplicate name → 23505. Screenshot run with stubs: duplicate rename blocked, rename, word delete, deck delete. 107 Vitest tests.
   - Verified via the connector: migration `add_word_search_columns` applied; `pinyin_compact` / `pinyin_plain` filled for all 6 words (e.g. 菜单 càidān / caidan).
 
+- **Step 7 run + committed (2026-12-01)** as `2268656`.
+- **Step 8 built (2026-12-01), waiting for Anthony's run.**
+  - `lib/tutor/say.ts` (pure `parseReply`: splits a reply into text and say blocks `[[zh: 汉字 | English]]`; hides a block that is still streaming in), `prompt.ts` (pure `buildInstructions`: rules + current card with CC-CEDICT definitions and example + up to 200 known words), `pinyin.ts` (`sayCandidate`: a say block's characters → grounding candidate with pinyin-pro's reading), `context.ts` (server-only `loadTutorContext(wordId)`; known words = words whose listen card has left New, newest first; `pinyinForSayBlocks` grounds say blocks against CC-CEDICT, pinyin-pro for parts not in the dictionary).
+  - `app/api/tutor/route.ts` (POST; Zod body `{messages, wordId}`; last 20 messages; `validateUIMessages`; `consumeUsage("tutor")` → 429; `streamText` with `instructions` → `toUIMessageStreamResponse`; 400 bad input, 502 other errors). `app/tutor/actions.ts` (`pinyinAction`, ≤ 50 texts).
+  - `components/tutor-context.tsx` (`TutorProvider` / `useTutor`: which word is on screen, wrapped around the shell in `app/layout.tsx`), `components/tutor-panel.tsx` (client: `useChat` + `DefaultChatTransport`; chat resets when the word changes; suggestion chips Break down the tones / Another example / Say it slower (plays locally at 0.7×, no AI call) / How is it different from… (fills the input); say blocks with play button, dictionary pinyin, English, characters; pinyin requests batched every 30 ms and cached), `components/reviewer.tsx` (sets the tutor's word only on reveal, so it can't give the answer away; clears it after grading). `lib/review/queue.ts`: card word now has `id`. `lib/words/generate.ts`: `system` → `instructions` (deprecated in AI SDK v7).
+  - No chat history is saved (`tutor_messages` not created). New dependency `@ai-sdk/react` 4.0.191.
+  - Checked by Claude: 119 Vitest tests (incl. `route.test.ts` with `MockLanguageModelV4`: streams, sends card context, 429 at the cap, 400 bad body), `tsc`, `eslint`, `next build` (`/api/tutor` dynamic), screenshots with a mock streaming model (say blocks with tone-coloured pinyin; panel header and chips after reveal). Not run by Claude: the real model call and the known-words query.
+
+- **Step 8 run + verified (2026-12-01).** Anthony used the tutor on 点心 (tones, another example, "different from", restaurant use): replies streamed, say blocks showed dictionary pinyin (diǎn xin) and played; `ai_usage` tutor = 4 = questions asked. Fixed: the model wrote `[[zh: 点心 | dim sum]]: diǎn is…`, leaving a stray ":" under the box → `parseReply` drops punctuation right after a box, and the prompt says to give each box its own line. 120 Vitest tests.
+
 ## Next action
-1. Anthony checks the searches on `/bank` (`tea`, `cha`, `chá`, `chà` → nothing, `cai dan`, `茶`, `bill`) and the deck sections.
-2. Commit step 7. **End of week 1: the app is usable daily.** Then step 8 (AI tutor).
+1. Commit step 8. Then step 9 (daily listening episode).
 
 ## Open questions
 Audio provider after Jan 6, 2027 (OpenAI TTS shutdown) · daily cap values per AI endpoint · licenses for the `audio-cmn` and HSK datasets · final app name.
