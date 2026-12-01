@@ -1,5 +1,7 @@
 # Learning log
 
+> **Archived (2026-11-30).** The learning loop ended after step 2; Tīng is now a personal tool (SPEC D14). Kept for reference only.
+
 Interview-style explanations, written after each build step.
 
 ## Step 0: Next.js basics (2026-11-26)

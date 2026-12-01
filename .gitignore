@@ -34,3 +34,6 @@ sandbox/
 # Supabase CLI local state
 supabase/.temp/
 supabase/.branches/
+
+# Files Claude sent for use elsewhere (e.g. the ChatGPT explainer)
+Claude outputs/

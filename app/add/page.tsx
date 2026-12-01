@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { ComingInStep, ViewHeader } from "@/components/view-header";
+import { AddWords } from "@/components/add-words";
+import { ViewHeader } from "@/components/view-header";
 
 export const metadata: Metadata = { title: "Add words" };
 
@@ -8,9 +9,9 @@ export default function AddWordsPage() {
     <>
       <ViewHeader
         title="Add words"
-        description="Describe a topic or paste English words. Suggestions are checked against CC-CEDICT before they reach a deck."
+        description="Describe a topic or paste English words. The model suggests Mandarin vocabulary, and every word and example sentence is checked against CC-CEDICT before it reaches a deck."
       />
-      <ComingInStep step={4} what="AI word generation with dictionary checks" />
+      <AddWords />
     </>
   );
 }

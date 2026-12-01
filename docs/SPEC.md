@@ -1,6 +1,6 @@
 # Tīng (听): Project Spec
 
-> **Status:** planning · **Last updated:** 2026-11-27 (step 2: core tables and app shell) · **Owner:** Anthony
+> **Status:** building (steps 0–3 done, step 4 built) · **Last updated:** 2026-11-30 (step 4: Add words; D15, D16) · **Owner:** Anthony
 > **Scope:** single-user, runs locally. No sign-in, no public deployment, no Redis (see D9–D11).
 > **Working name:** Tīng (听, "listen"). Rename freely.
 > **Prototype:** clickable UI with sample data: https://claude.ai/artifact/BedCLCKF2aGcFik4HZcSMM
@@ -13,7 +13,7 @@ Tīng is a desktop-first, single-user web app that runs locally, for learning Ma
 
 **Why it exists:** existing tools assume you can read Chinese (Pleco, graded readers) or that someone has already built your deck (Anki, HSK lists). Tīng starts from English words and from sound.
 
-**Why it's a portfolio project:** it shows several distinct LLM integration patterns (structured output, grounding against a dictionary, context-aware chat, generated content) inside a complete full-stack app, rather than a chatbot wrapper.
+**Who it's for:** Anthony's own Mandarin study. It started as a portfolio and learning project; since 2026-11-30 it's a personal tool only (D14).
 
 ---
 
@@ -35,7 +35,7 @@ Design rule that follows from this: **pinyin and audio lead, characters stay sec
 1. Turn an English topic or word list into verified Mandarin vocabulary with audio, in under 30 seconds.
 2. Make reviewing by ear fast: audio-first cards, keyboard-driven, scheduled with FSRS.
 3. Answer "how is this different from…?" questions in context, without leaving the card.
-4. Ship in **1–2 weeks** with a readable codebase that the author can explain in an interview.
+4. Ship in **1–2 weeks** with a readable, maintainable codebase; good enough for daily personal use.
 
 ### Non-goals (v1)
 - Reading or writing characters (stroke order, handwriting).
@@ -44,7 +44,7 @@ Design rule that follows from this: **pinyin and audio lead, characters stay sec
 - Mobile app (the layout should still work on a tablet).
 - Social features, leaderboards, payments.
 - User accounts or sign-in (single user only; see D9).
-- Public deployment (shown through a README and demo video instead).
+- Public deployment, a demo video or a recruiter-facing README.
 
 ---
 
@@ -118,8 +118,8 @@ Everything runs on the author's machine with `npm run dev`. Supabase is used onl
 
 | Feature | Entry point | Pipeline | Integration pattern |
 |---|---|---|---|
-| Add words | `POST /api/words/generate` | usage limit → AI SDK structured output (Zod schema) → `gpt-6-luna` → CC-CEDICT lookup → pinyin normalization (`pinyin-pro`) → return suggestions | Structured output + grounding |
-| Save words | `POST /api/words` | validate → insert word + card → queue audio | Plain CRUD (the extension reuses this) |
+| Add words | server action `generateAction` (`app/add/actions.ts`) | usage limit → AI SDK `generateText` + `Output.object` (Zod schema) → `gpt-6-luna` → CC-CEDICT check of each word and example sentence → return suggestions | Structured output + grounding |
+| Save words | server action `saveAction`; `POST /api/words` added with the extension (stretch) | validate → find/create deck → insert words (duplicates skipped) → trigger creates listen + speak cards | Plain CRUD |
 | Audio | `GET /api/audio/[id]` | check cache → native recording or `gpt-4o-mini-tts` → Supabase Storage → return URL | Generate once, cache forever |
 | Review | server action `gradeCard()` | `ts-fsrs` → update card → insert review log | No AI |
 | Tutor | `POST /api/tutor` (streaming) | usage limit → build context (card, dictionary entry, known words) → AI SDK `streamText` | Context-aware chat (small RAG) |
@@ -140,7 +140,7 @@ Everything runs on the author's machine with `npm run dev`. Supabase is used onl
 
 | Layer | Choice | Why |
 |---|---|---|
-| Framework | **Next.js** (App Router, TypeScript) | Full-stack in one repo; server actions and route handlers; the author wants to learn it |
+| Framework | **Next.js** (App Router, TypeScript) | Full-stack in one repo; server actions and route handlers |
 | UI | Tailwind CSS (+ shadcn/ui as needed) | Fast, consistent styling; common in the repos reviewed |
 | Database / Storage | **Supabase** (cloud free tier) | Managed Postgres and file storage with little setup, and no Docker needed on Windows; Auth is not used |
 | LLM | **OpenAI `gpt-6-luna`** via **Vercel AI SDK** | Cheap, structured output and streaming; the AI SDK is the pattern Read Frog and Miteiru use |
@@ -153,8 +153,8 @@ Everything runs on the author's machine with `npm run dev`. Supabase is used onl
 | Vocab lists | `drkameleon/complete-hsk-vocabulary` (JSON) | Level hints and beginner topic seeds (check its license) |
 | Usage limits | **Postgres counter** (`ai_usage` table, atomic upsert) behind `lib/usage` + OpenAI dashboard spending limit | One user doesn't need Redis; the table doubles as a cost log (D10) |
 | Validation | Zod | Shared schemas for LLM output, API input and forms |
-| Testing | Vitest (unit), Playwright (one happy-path end-to-end test) | Test the dictionary check and grading logic without network calls |
-| Running it | Local (`npm run dev`) + Supabase cloud free tier | Single-user tool; shown to recruiters through the README and a demo video (D9) |
+| Testing | Vitest (unit) | Test the dictionary check and grading logic without network calls; no end-to-end tests for a personal tool |
+| Running it | Local (`npm run dev`) + Supabase cloud free tier | Single-user personal tool (D9, D14) |
 
 > Model names and prices change often. Re-check https://developers.openai.com/api/docs/pricing before building.
 
@@ -167,15 +167,15 @@ Everything runs on the author's machine with `npm run dev`. Supabase is used onl
 | `settings` | `id` (always 1, enforced by a check), `level` (`hsk1-2` / `hsk3` / `hsk4`), `tts_voice` (default `cedar`), `updated_at` | Single row of app settings |
 | `decks` | `id`, `name`, `topic` | e.g. "Ordering bubble tea" |
 | `words` | `id`, `deck_id`, `hanzi`, `pinyin`, `english`, `example_*`, `source` (`ai_verified` / `ai_corrected` / `ai_phrase` / `hsk` / `extension`), `cedict_id` | One saved vocabulary item; unique on (`hanzi`, `pinyin`) |
-| `cards` | `id`, `word_id`, `direction` (`listen` / `speak`), FSRS fields (`due`, `stability`, `difficulty`, `scheduled_days`, `learning_steps`, `reps`, `lapses`, `state` 0–3, `last_review`) | Two cards per word; shaped to match `ts-fsrs`'s `Card` type |
+| `cards` | `id`, `word_id`, `direction` (`listen` / `speak`), FSRS fields (`due`, `stability`, `difficulty`, `scheduled_days`, `learning_steps`, `reps`, `lapses`, `state` 0–3, `last_review`) | Two cards per word, created by the `words_create_cards` trigger (step 4); shaped to match `ts-fsrs`'s `Card` type |
 | `review_logs` | `id`, `card_id`, `rating` 1–4, `state`, `due`, `stability`, `difficulty`, `scheduled_days`, `learning_steps`, `reviewed_at` | Used for stats and future FSRS parameter tuning |
 | `audio_assets` | `hash` (text + voice), `storage_path`, `source` (`tts` / `native`) | Shared cache; one file per unique text + voice |
-| `cedict_entries` | `id`, `simplified`, `traditional`, `pinyin`, `definitions[]` | Loaded once from CC-CEDICT; indexed on `simplified` |
+| `cedict_entries` | `id`, `simplified`, `traditional`, `pinyin` (CC-CEDICT's numbered form, e.g. `han4 zi4`), `definitions[]`; unique (`simplified`, `traditional`, `pinyin`) | Step 3. Loaded by `npm run db:import-cedict` (about 125k rows, ~50 MB); the unique index also serves lookups by `simplified`. Re-imports upsert on that natural key, so ids and `words.cedict_id` (FK, `on delete set null`) stay valid |
 | `episodes` | `id`, `date` (unique), `title`, `lines` (jsonb), `quiz` (jsonb), `word_ids[]` | One per day |
 | `tutor_messages` *(optional)* | `id`, `word_id`, `role`, `content` | Only if chat history is kept |
-| `ai_usage` | `day`, `endpoint` (`generate` / `tutor` / `tts` / `episode`), `count`; primary key (`day`, `endpoint`) | Daily caps and cost log; incremented with one atomic `insert … on conflict do update … returning count` |
+| `ai_usage` | `day`, `endpoint` (`generate` / `tutor` / `tts` / `episode`), `count`; primary key (`day`, `endpoint`) | Step 4. Daily caps and usage log; `consume_ai_usage(day, endpoint, limit)` increments in one statement only while under the limit and returns NULL at the cap (execute granted to `service_role` only) |
 
-**Single user:** no `user_id` columns. The database is reached only from server code with the secret key (`service_role`, which bypasses RLS), so RLS is enabled with no policies (nothing can read through the publishable key), and each table gets an explicit `grant … to service_role` only. The project still had Supabase's old default (new `public` tables granted to `anon`/`authenticated`), so migration 2 `revoke_public_role_grants` revoked those privileges and changed the default for future tables. Adding accounts later = one migration that adds `user_id` and RLS policies; the `lib/` services contain the change.
+**Single user:** no `user_id` columns. The database is reached only from server code with the secret key (`service_role`, which bypasses RLS), so RLS is enabled with no policies (nothing can read through the publishable key), and each table gets an explicit `grant … to service_role` only (documentation of intent: Supabase's default privileges already give `service_role` all privileges, which is fine because that key never leaves the server). The project still had Supabase's old default (new `public` tables granted to `anon`/`authenticated`), so migration 2 `revoke_public_role_grants` revoked those privileges and changed the default for future tables. Adding accounts later = one migration that adds `user_id` and RLS policies; the `lib/` services contain the change.
 
 ---
 
@@ -183,13 +183,17 @@ Everything runs on the author's machine with `npm run dev`. Supabase is used onl
 
 ### 8.1 Word generation
 - **Prompt inputs:** topic or word list, level, count, and the user's existing words (to avoid duplicates).
-- **Output:** validated against a Zod schema; if parsing fails, retry once, then show an error.
+- **Output:** `{ words: [{ hanzi, pinyin: string[], english, example: { hanzi, pinyin: string[], english } }] }` (`lib/words/schema.ts`), validated by the AI SDK; if parsing fails, retry once, then show an error. Count is enforced in code (OpenAI strict schemas ignore min/max).
 - **Instructions to the model:** prefer everyday spoken Mandarin (Mainland, Simplified); one example sentence per word; examples built from HSK 1–2 vocabulary.
 
 ### 8.2 Grounding against CC-CEDICT
-- Normalize pinyin before comparing: tone numbers ↔ tone marks, and neutral tone (e.g. `zi5`).
-- Statuses: `verified`, `corrected` (dictionary pinyin wins), `phrase` (all parts found), `dropped`.
-- The dictionary entry's definitions are stored with the word and passed to the tutor.
+- **Model output:** pinyin as an array of numbered syllables (`["han4", "zi4"]`), with **dictionary tones, no tone sandhi** (不 = `bu4`, 一 = `yi1`). The array removes the syllable-boundary problem (`māma` could be `ma1 ma5` or `mam a1`).
+- **Normalize before comparing** (`toCanonical()` in `lib/dictionary/pinyin.ts`): lowercase, NFC, ü → `v` (`lu:4`, `lü4`, `lǜ` all → `lv4`), missing tone or pinyin-pro's `0` → `5`. Display uses `toToneMarks()`.
+- **Statuses** (`groundWord()` in `lib/dictionary/grounding.ts`): `verified` (the model's pinyin matches any dictionary reading), `corrected` (the word exists, the dictionary's reading wins), `phrase` (not one entry, but greedy longest-match splits it into dictionary words of up to 4 characters), `dropped`.
+- **When several entries fit**, `pickEntry()` prefers: common word over proper noun (capitalized pinyin) → real word over cross-reference (`variant of`, `see`, `used in`, `surname`) → pinyin-pro's preferred reading → dictionary order. pinyin-pro only breaks ties; it never adds a reading.
+- **One query per batch:** `groundWords()` in `lib/dictionary/lookup.ts` fetches every piece any candidate needs in one `in (…)` query, then grounds each word with the pure function.
+- The matched entry is linked through `words.cedict_id`, so its definitions can be passed to the tutor.
+- **Meaning and example checks (D16):** (A) each suggestion shows its CC-CEDICT definitions beside the model's English (phrases: one gloss per part); (C) the example sentence's Chinese characters are grounded like a phrase, so its pinyin comes from CC-CEDICT and is marked `corrected` if the model's differed, or `unchecked` if some part isn't in the dictionary. The model's English and the sentence's grammar are still not verified.
 
 ### 8.3 Tutor
 - **System prompt:** a patient Mandarin tutor for an English speaker who can't read characters; always include pinyin with tone marks; keep examples within the known-word list where possible; short answers.
@@ -231,7 +235,7 @@ Repos active since Nov 2022 that informed this plan:
 
 ## 10. Plan
 
-Eleven steps (0–10). Each step introduces at most one or two new technologies and follows the learning loop in `HANDOFF.md`. Finishing step 10 = v1 complete.
+Eleven steps (0–10). Steps 0–2 followed the learning loop in `HANDOFF.md`; from step 3 on, Claude builds each step end to end (D14). Finishing step 10 = v1 complete.
 
 ### Week 1: core loop
 0. **Next.js toy page** *(throwaway)*: a server component, a client component, a route handler and a server action.
@@ -248,7 +252,7 @@ Eleven steps (0–10). Each step introduces at most one or two new technologies 
 ### Week 2: AI depth
 8. **Tutor panel:** streaming replies with card context.
 9. **Daily listening episode + quiz.**
-10. **Ship:** polish, a Playwright happy-path test, a README (setup steps, screenshots, architecture diagram) and a 60–90 s demo video.
+10. **Polish:** fix what daily use shows; README setup notes.
 
 ### Stretch
 - Chrome extension that captures words from captions · voice roleplay · pronunciation check.
@@ -271,6 +275,10 @@ Eleven steps (0–10). Each step introduces at most one or two new technologies 
 | D10 | No Redis; daily AI caps via a Postgres counter behind `lib/usage` | Redis rate limiting / caching | With one user, every Redis job is already covered (Postgres, Storage, OpenAI spending limit); the interface allows swapping to Redis if ever needed. Redis is better learned in Raptors Pick'em (leaderboard sorted sets, chat pub/sub) |
 | D11 | No separate Python/FastAPI backend | FastAPI + Next.js frontend | Everything needed is in TypeScript; one repo, one language; revisit only if a stretch goal needs a Python-only model |
 | D12 | OpenAI only for TTS for now (`gpt-4o-mini-tts`, voice `cedar`) | Gemini 3.8 Flash TTS now; mix providers | One key, simplest; voice passed the tone test. `gpt-4o-mini-tts` shuts down Jan 6, 2027 and its named replacement doesn't support `/v1/audio/speech`; cached audio survives, and the AI SDK makes switching provider a one-line change in `lib/audio` |
+| D13 | CC-CEDICT in Postgres, upserted on its natural key by a re-runnable import script; grounding as pure functions | Load into memory at startup; wipe-and-reload; CSV + `psql COPY` | Lookups and step 7 search stay in SQL; re-imports keep `words.cedict_id` valid; supabase-js reuses the app's client (no `psql` or database password needed); pure functions are unit-tested with Vitest without a database |
+| D14 | Personal tool only; the learning loop ends and Claude builds each step end to end (2026-11-30) | Keep it as a resume + learning project | Scope grew beyond what Anthony wanted for a resume piece; his resume gets a separate, much simpler MVP. Tīng stays for his own Mandarin study, so demo video, recruiter README and Playwright test are dropped |
+| D15 | Add Words uses server actions (`generateAction`, `saveAction`); `POST /api/words` is added only with the Chrome extension | Route handlers now | Our own UI calling our own server is what server actions are for (step 0 notes); a route handler is only needed for outside callers |
+| D16 | Meaning/sentence checks A + C: show CC-CEDICT definitions; ground example-sentence pinyin | B: embedding match of English vs definitions; D: Tatoeba sentences; E: second model as judge | Cheap and reuses step 3; B and D can be added if wrong senses or bad sentences show up in daily use |
 
 ---
 
@@ -279,6 +287,6 @@ Eleven steps (0–10). Each step introduces at most one or two new technologies 
 - [x] *(Step 1: `cedar`.)* Which OpenAI voice and instruction prompt sound most natural for single words?
 - [ ] Audio provider after OpenAI's TTS models shut down on Jan 6, 2027 (see D12).
 - [x] *(Step 2: cloud free tier, project `ting`.)* Supabase cloud free tier vs. local Supabase CLI with Docker Desktop.
-- [ ] Daily caps per AI endpoint (starting point: generate 50, tutor 200, TTS 500, episode 3).
-- [ ] Licenses of the `audio-cmn` and HSK list datasets; attribution for CC-CEDICT (CC BY-SA).
+- [x] *(Step 4: in `lib/usage.ts`; adjust there.)* Daily caps per AI endpoint: generate 50, tutor 200, TTS 500, episode 3.
+- [ ] Licenses of the `audio-cmn` and HSK list datasets; attribution for CC-CEDICT (CC BY-SA 4.0 per the file header; attribution added to README in step 3).
 - [ ] Final app name.
